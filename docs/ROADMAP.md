@@ -9,15 +9,14 @@
 - [x] Mobile camera framing
 - [x] Demo mode (`VINYL_DEMO_AUDIO`) for development without a Pi
 - [x] License (MIT)
+- [x] Track recognition (AudD / ACRCloud), gap detection, cover art as record label
 
 ## Next
 
-- [ ] Track recognition via audio fingerprinting
-  - detect track changes from silence between songs in the stream
-  - send a ~15 s snippet to a pluggable recognizer (AudD / ACRCloud, optional AcoustID)
-  - API key in `.env`; feature is off without one, no audio leaves the Pi unless enabled
-  - cover art from the Cover Art Archive becomes the 3D record label
-  - show title, artist and album in "Jetzt läuft"
+- [ ] Verify recognition against real records on the Pi; tune the silence threshold
+- [ ] AcoustID / Chromaprint as a free, open provider (works best from the start of a song)
+- [ ] Animate a record change in 3D when a new album is recognised
+- [ ] Recently played list
 - [ ] Optional vinyl crackle layer
 - [ ] Production deployment: systemd unit, threaded WSGI server
 - [ ] Screenshots / short video for the README

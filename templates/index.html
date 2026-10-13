@@ -41,8 +41,15 @@
       <aside class="side">
         <section class="card now-playing" aria-labelledby="np-heading">
           <h2 id="np-heading" class="eyebrow">Jetzt läuft</h2>
-          <p class="station" data-field="station">{{ station }}</p>
-          <p id="now-title" class="now-title">Verbinde …</p>
+          <div class="track">
+            <div class="cover" id="np-cover-wrap" hidden><img id="np-cover" alt=""></div>
+            <div class="track-text">
+              <p class="station" data-field="station">{{ station }}</p>
+              <p id="now-title" class="now-title">Verbinde …</p>
+              <p id="now-meta" class="now-meta"></p>
+            </div>
+          </div>
+          <p id="recognition" class="recognition" hidden></p>
           <div class="transport">
             <button id="play" class="play-button" type="button" aria-pressed="false" aria-label="Stream abspielen">
               <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>

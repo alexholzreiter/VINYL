@@ -207,7 +207,10 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
 
   return {
     setPlaying(on) { on ? play() : stop(); },
-    setLabel(options) { deck.label.update({ title: stationName, ...options }); },
+    /** subtitle: station name; image: a loaded cover, which turns the label into a picture label */
+    setLabel({ subtitle, image } = {}) {
+      deck.label.update({ title: stationName, subtitle: subtitle ?? undefined, image: image ?? undefined });
+    },
     toggleCloseup: () => orbit.toggleCloseup(),
   };
 }

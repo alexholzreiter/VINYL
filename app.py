@@ -7,7 +7,9 @@ import time
 from datetime import datetime, timezone
 
 import requests
-from flask import Flask, Response, jsonify, render_template, stream_with_context
+from flask import Flask, Response, abort, jsonify, render_template, stream_with_context
+
+from recognition import RecognitionService, provider_from_env
 
 ICECAST_URL = os.environ.get('VINYL_ICECAST_URL', 'http://127.0.0.1:8000').rstrip('/')
 MOUNT = '/' + os.environ.get('VINYL_MOUNT', '/rapi.mp3').lstrip('/')
@@ -17,6 +19,19 @@ SERVICES = ('icecast2', 'darkice')
 DEMO_AUDIO = os.environ.get('VINYL_DEMO_AUDIO')
 
 app = Flask(__name__)
+
+recognizer = RecognitionService(DEMO_AUDIO or ICECAST_URL + MOUNT, provider_from_env(),
+                                loop_file=bool(DEMO_AUDIO))
+_recognizer_started = False
+
+
+@app.before_request
+def start_recognizer():
+    # started lazily so importing the app (tests, WSGI servers) has no side effects
+    global _recognizer_started
+    if not _recognizer_started:
+        _recognizer_started = True
+        recognizer.start()
 
 
 def service_active(name: str) -> bool:
@@ -132,7 +147,17 @@ def status():
         sysup=system_uptime(),
         temp=cpu_temperature(),
         ram=memory_percent(),
+        recognition=recognizer.snapshot(),
     )
+
+
+@app.get('/api/cover')
+def cover():
+    image = recognizer.cover_image()
+    if not image:
+        abort(404)
+    data, content_type = image
+    return Response(data, content_type=content_type, headers={'Cache-Control': 'public, max-age=86400'})
 
 
 @app.get('/audio')
