@@ -221,6 +221,20 @@ def collection_cover(album_id: int):
     return Response(data, content_type=content_type, headers={'Cache-Control': 'public, max-age=604800'})
 
 
+@app.post('/api/collection/<int:album_id>/merge')
+def merge_albums(album_id: int):
+    require_admin()
+    into = (request.get_json(force=True) or {}).get('into')
+    return ('', 204) if isinstance(into, int) and collection.merge(album_id, into) else abort(400)
+
+
+@app.post('/api/collection/tracks/<int:track_id>/move')
+def move_track(track_id: int):
+    require_admin()
+    album = (request.get_json(force=True) or {}).get('album')
+    return ('', 204) if isinstance(album, int) and collection.move_track(track_id, album) else abort(400)
+
+
 @app.delete('/api/collection/<int:album_id>')
 def delete_from_collection(album_id: int):
     require_admin()

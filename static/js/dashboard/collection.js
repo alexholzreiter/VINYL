@@ -36,7 +36,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
   const details = root.querySelector('#cf-details');
   const empty = root.querySelector('#cf-empty');
   const totals = root.querySelector('#collection-totals');
-  let albums = [], index = 0, current = null, items = [];
+  let albums = [], index = 0, current = null, items = [], editing = null;
 
   function layout() {
     const size = parseFloat(getComputedStyle(flow).getPropertyValue('--cf-size')) || 180;
@@ -75,7 +75,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
 
     const list = el('ol', 'cf-tracks');
     const max = Math.max(...album.tracks.map(t => t.plays));
-    album.tracks.slice(0, 5).forEach(t => {
+    if (editing !== album.id) album.tracks.slice(0, 5).forEach(t => {
       const li = el('li');
       li.append(el('span', 'cf-track-title', t.title), el('span', 'cf-track-plays', times(t.plays)));
       const bar = el('i');
@@ -85,11 +85,73 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     });
     details.append(list);
 
+    const actions = el('div', 'cf-actions');
+    const edit = el('button', 'ghost-button cf-remove', editing === album.id ? 'Fertig' : 'Bearbeiten');
+    edit.type = 'button';
+    edit.addEventListener('click', () => { editing = editing === album.id ? null : album.id; renderDetails(); });
     const remove = el('button', 'ghost-button cf-remove', 'Aus Sammlung entfernen');
     remove.type = 'button';
     remove.title = 'Zum Beispiel bei einer falsch erkannten Platte';
     remove.addEventListener('click', () => removeAlbum(album));
-    details.append(remove);
+    actions.append(edit, remove);
+    details.append(actions);
+    if (editing === album.id) details.append(editor(album));
+  }
+
+  /** Merge this record into another one, or move single songs to another record. */
+  function editor(album) {
+    const others = albums.filter(a => a.id !== album.id);
+    const panel = el('div', 'cf-editor');
+    const option = (a, label) => {
+      const o = el('option', null, label ?? `${a.title} – ${a.artist}`);
+      o.value = a.id;
+      return o;
+    };
+    if (others.length) {
+      const row = el('label', 'cf-edit-row');
+      row.append(el('span', null, 'Ganze Platte zusammenführen mit'));
+      const select = el('select');
+      select.append(option({ id: '' }, 'Platte wählen …'), ...others.map(a => option(a)));
+      const go = el('button', 'ghost-button', 'Zusammenführen');
+      go.type = 'button';
+      go.addEventListener('click', async () => {
+        const target = albums.find(a => a.id === Number(select.value));
+        if (!target) return;
+        if (!confirm(`Alle Songs von „${album.title}“ nach „${target.title}“ verschieben? Die Wiedergaben werden addiert.`)) return;
+        if (await send(`api/collection/${album.id}/merge`, { into: target.id })) { editing = null; await refresh(target.id); }
+      });
+      row.append(select, go);
+      panel.append(row);
+    }
+    panel.append(el('p', 'cf-edit-hint', 'Einzelne Songs in eine andere Platte stecken:'));
+    for (const song of album.tracks) {
+      const row = el('label', 'cf-edit-row');
+      row.append(el('span', 'cf-track-title', `${song.title} · ${times(song.plays)}`));
+      const select = el('select');
+      select.append(option(album, 'bleibt hier'), ...others.map(a => option(a)));
+      select.addEventListener('change', async () => {
+        const target = albums.find(a => a.id === Number(select.value));
+        if (!target || target.id === album.id) return;
+        const stay = album.tracks.length > 1 ? album.id : target.id;
+        if (await send(`api/collection/tracks/${song.id}/move`, { album: target.id })) await refresh(stay);
+        else select.value = album.id;
+      });
+      row.append(select);
+      panel.append(row);
+    }
+    return panel;
+  }
+
+  async function send(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vinyl': '1' },
+                                 body: JSON.stringify(body), credentials: 'same-origin' });
+    if (r.status === 401) {
+      alert('Zum Bearbeiten der Sammlung bitte in den Einstellungen anmelden.');
+      onNeedsLogin?.();
+      return false;
+    }
+    if (!r.ok) { alert(`Das hat nicht geklappt (${r.status}).`); return false; }
+    return true;
   }
 
   async function removeAlbum(album) {
@@ -172,7 +234,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
   window.addEventListener('resize', layout);
 
   let lastSignature = '';
-  async function refresh() {
+  async function refresh(focusId) {
     try {
       const data = await (await fetch('api/collection', { cache: 'no-store' })).json();
       const selected = albums[index]?.id;
@@ -183,7 +245,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
         ? `${data.totals.albums} ${data.totals.albums === 1 ? 'Platte' : 'Platten'} · ${data.totals.plays} gespielte Songs`
         : '';
       // keep the selection, but jump to the record on the platter when it changes
-      const focus = playingChanged && current ? current : selected;
+      const focus = focusId ?? (playingChanged && current ? current : selected);
       index = Math.max(0, albums.findIndex(a => a.id === focus));
       const signature = JSON.stringify(data);
       if (signature !== lastSignature) {

@@ -24,7 +24,7 @@ def test_songs_are_grouped_into_albums_with_play_counts(history):
     assert [a['title'] for a in albums] == ['Kind of Blue', 'Youthanasia']      # last played first
     youth = albums[1]
     assert youth['plays'] == 3 and youth['track_count'] == 2
-    assert youth['favorite'] == {'title': 'A Tout Le Monde', 'plays': 2}
+    assert (youth['favorite']['title'], youth['favorite']['plays']) == ('A Tout Le Monde', 2)
     assert history.totals() == {'albums': 2, 'plays': 4}
 
 
@@ -80,3 +80,67 @@ def test_collection_api(tmp_path, monkeypatch):
     assert client.get(data['albums'][0]['cover'].join(['/', ''])).data == b'img'
     assert client.get('/api/collection/999/cover').status_code == 404
     assert client.delete(f'/api/collection/{album_id}', headers={'X-Vinyl': '1'}).status_code == 401
+
+
+def test_co_artists_land_on_the_same_record(history):
+    history.record(song('Race to Libertalia', 'Henry Jackman', 'Uncharted 4', '2016'))
+    history.record(song("Brother's Keeper", 'Henry Jackman, Greg Edmonson', 'Uncharted 4', '2016'))
+    albums = history.albums()
+    assert len(albums) == 1 and albums[0]['track_count'] == 2
+    assert albums[0]['artist'] == 'Henry Jackman'
+
+
+def test_existing_duplicates_are_merged_on_open(tmp_path):
+    h = History(tmp_path)
+    a = h.record(song('A', 'Henry Jackman', 'Uncharted 4'), cover=(b'img', 'image/jpeg'), now=100)
+    # simulate an entry written with the old key (full artist string)
+    with h.db:
+        b = h.db.execute("INSERT INTO albums (key, artist, title, first_played, last_played) "
+                         "VALUES ('old', 'Henry Jackman, Greg Edmonson', 'Uncharted 4', 200, 200)").lastrowid
+        h.db.execute("INSERT INTO tracks (album_id, key, title, plays, last_played) VALUES (?, 'b', 'B', 1, 200)", (b,))
+    reopened = History(tmp_path)
+    albums = reopened.albums()
+    assert len(albums) == 1 and albums[0]['id'] == a and albums[0]['track_count'] == 2
+    assert albums[0]['last_played'] == 200
+
+
+def test_merge_albums_adds_up_plays(history):
+    a = history.record(song('Same Song', album='Album'), cover=(b'a', 'image/jpeg'), now=100)
+    history.record(song('Other', album='Album'), now=110)
+    b = history.record(song('Same Song', album='Album (typo)'), now=200)
+    history.record(song('Same Song', album='Album (typo)'), now=300)
+    assert history.merge(b, a)
+    [album] = history.albums()
+    assert album['id'] == a and album['plays'] == 4 and album['last_played'] == 300
+    assert album['favorite']['title'] == 'Same Song' and album['favorite']['plays'] == 3
+    assert history.totals() == {'albums': 1, 'plays': 4}
+    assert not history.merge(a, a) and not history.merge(a, 999)
+
+
+def test_move_a_song_to_another_album(history):
+    a = history.record(song('Right', album='Countdown'), now=100)
+    b = history.record(song('Misfiled', album='Warchest'), cover=(b'w', 'image/jpeg'), now=200)
+    track_id = next(t['id'] for al in history.albums() for t in al['tracks'] if t['title'] == 'Misfiled')
+    assert history.move_track(track_id, a)
+    albums = history.albums()
+    assert [al['title'] for al in albums] == ['Countdown']          # empty album removed
+    assert history.cover(b) is None
+    assert {t['title'] for t in albums[0]['tracks']} == {'Right', 'Misfiled'}
+
+
+def test_merge_and_move_need_admin(tmp_path, monkeypatch):
+    monkeypatch.setattr(vinyl, 'collection', History(tmp_path))
+    monkeypatch.setattr(vinyl, 'store', SettingsStore(tmp_path / 's.json', env={}))
+    monkeypatch.setattr(vinyl, '_listener_started', True)
+    vinyl.app.secret_key = vinyl.store.secret_key()
+    client = vinyl.app.test_client()
+    h = {'X-Vinyl': '1'}
+    a = vinyl.collection.record(song('A', album='One'))
+    b = vinyl.collection.record(song('B', album='Two'))
+    assert client.post(f'/api/collection/{b}/merge', json={'into': a}, headers=h).status_code == 401
+    client.post('/api/auth/setup', json={'password': 'plattenteller'}, headers=h)
+    assert client.post(f'/api/collection/{b}/merge', json={'into': a}, headers=h).status_code == 204
+    track = vinyl.collection.albums()[0]['tracks'][0]['id']
+    c = vinyl.collection.record(song('C', album='Three'))
+    assert client.post(f'/api/collection/tracks/{track}/move', json={'album': c}, headers=h).status_code == 204
+    assert client.post(f'/api/collection/tracks/{track}/move', json={'album': 'x'}, headers=h).status_code == 400
