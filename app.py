@@ -12,7 +12,7 @@ import requests
 from flask import Flask, Response, abort, jsonify, render_template, request, session, stream_with_context
 
 from history import History
-from recognition import USER_AGENT, TurntableListener, build_providers
+from recognition import USER_AGENT, TurntableListener, build_providers, cover_candidates, download_cover
 from tracklist import fetch_plan
 from settings import SettingsStore, default_path
 
@@ -199,6 +199,13 @@ def status():
         services = {name: True for name in SERVICES}
         system = {'sysup': '12d 4h 18m', 'temp': 47.8, 'ram': 31}
     turntable = listener.snapshot()
+    track = turntable['recognition'].get('track')
+    if track and listener.track:
+        # the owner may have filed the song under another record (renamed or merged)
+        album_id = collection.album_id(listener.track)
+        filed = collection.album_name(album_id) if album_id else None
+        if filed:
+            track['album'], track['year'] = filed[0], filed[1] or track.get('year')
     return jsonify(
         icecast=services['icecast2'],
         darkice=services['darkice'],
@@ -257,6 +264,51 @@ def move_track(track_id: int):
     require_admin()
     album = (request.get_json(force=True) or {}).get('album')
     return ('', 204) if isinstance(album, int) and collection.move_track(track_id, album) else abort(400)
+
+
+@app.patch('/api/collection/<int:album_id>')
+def edit_album(album_id: int):
+    require_admin()
+    data = request.get_json(force=True) or {}
+    title, year = data.get('title'), data.get('year')
+    if not isinstance(title, (str, type(None))) or not isinstance(year, (str, type(None))):
+        abort(400)
+    result = collection.update_album(album_id, title=title and title[:200], year=year and year[:10])
+    return jsonify(id=result) if result else abort(404)
+
+
+# the covers last offered per album: the client picks one by number, so the Pi only
+# ever downloads URLs it found itself
+cover_offers: dict[int, list[dict]] = {}
+
+
+@app.get('/api/collection/<int:album_id>/covers')
+def search_covers(album_id: int):
+    require_admin()
+    album = next((a for a in collection.albums(limit=1000) if a['id'] == album_id), None)
+    if not album:
+        abort(404)
+    offers = cover_candidates(album['artist'], album['title'], [t['title'] for t in album['tracks']],
+                              requests.Session())
+    cover_offers[album_id] = offers
+    return jsonify(covers=[{k: o[k] for k in ('title', 'url', 'year', 'source', 'songs')} for o in offers])
+
+
+@app.put('/api/collection/<int:album_id>/cover')
+def choose_cover(album_id: int):
+    require_admin()
+    choice = (request.get_json(force=True) or {}).get('choice')
+    offers = cover_offers.get(album_id) or []
+    if not isinstance(choice, int) or not 0 <= choice < len(offers):
+        abort(400)
+    image = download_cover(offers[choice]['url'], requests.Session())
+    if not image:
+        abort(502)
+    if not collection.set_cover(album_id, image):
+        abort(404)
+    if listener.track and collection.album_id(listener.track) == album_id:
+        listener.replace_cover(image)      # the record on the platter: update "Jetzt läuft" and the label too
+    return '', 204
 
 
 @app.delete('/api/collection/<int:album_id>')

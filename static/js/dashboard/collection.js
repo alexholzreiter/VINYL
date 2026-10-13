@@ -119,10 +119,34 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     if (editing === album.id) details.append(editor(album));
   }
 
-  /** Merge this record into another one, or move single songs to another record. */
+  /** Rename the record, pick another cover, merge it into another one, or move single songs. */
   function editor(album) {
     const others = albums.filter(a => a.id !== album.id);
     const panel = el('div', 'cf-editor');
+
+    const name = el('div', 'cf-edit-row');
+    const title = el('input', 'cf-input');
+    title.value = album.title;
+    title.setAttribute('aria-label', 'Albumtitel');
+    const year = el('input', 'cf-input cf-year');
+    year.value = album.year ?? '';
+    year.placeholder = 'Jahr';
+    year.inputMode = 'numeric';
+    year.setAttribute('aria-label', 'Jahr');
+    const save = el('button', 'ghost-button', 'Umbenennen');
+    save.type = 'button';
+    save.addEventListener('click', () => rename(album, title.value, year.value));
+    name.append(title, year, save);
+    panel.append(name);
+
+    const coverRow = el('div', 'cf-edit-row');
+    const search = el('button', 'ghost-button', 'Cover suchen');
+    search.type = 'button';
+    const offers = el('div', 'cf-offers');
+    search.addEventListener('click', () => findCovers(album, offers, search));
+    coverRow.append(el('span', null, 'Falsches Cover?'), search);
+    panel.append(coverRow, offers);
+
     const option = (a, label) => {
       const o = el('option', null, label ?? `${a.title} – ${a.artist}`);
       o.value = a.id;
@@ -138,7 +162,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       go.addEventListener('click', async () => {
         const target = albums.find(a => a.id === Number(select.value));
         if (!target) return;
-        if (!confirm(`Alle Songs von „${album.title}“ nach „${target.title}“ verschieben? Die Wiedergaben werden addiert.`)) return;
+        if (!confirm(`Alle Songs von „${album.title}“ nach „${target.title}“ verschieben? Wiedergaben werden addiert, gelernte Songs bleiben im Gedächtnis.`)) return;
         if (await send(`api/collection/${album.id}/merge`, { into: target.id })) { editing = null; await refresh(target.id); }
       });
       row.append(select, go);
@@ -163,16 +187,68 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     return panel;
   }
 
-  async function send(url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vinyl': '1' },
-                                 body: JSON.stringify(body), credentials: 'same-origin' });
+  async function rename(album, title, year) {
+    title = title.trim();
+    if (!title) return;
+    const r = await send(`api/collection/${album.id}`, { title, year: year.trim() }, 'PATCH');
+    if (!r) return;
+    const { id } = await r.json();
+    if (id !== album.id) editing = null;     // merged into the record of that name
+    await refresh(id);
+  }
+
+  /** Covers of records that contain these songs; picking one can also take over its title. */
+  async function findCovers(album, box, button) {
+    button.disabled = true;
+    box.replaceChildren(el('p', 'cf-edit-hint', 'Suche bei Deezer und Apple Music …'));
+    const r = await send(`api/collection/${album.id}/covers`, null, 'GET');
+    button.disabled = false;
+    if (!r) return box.replaceChildren();
+    const { covers } = await r.json();
+    if (!covers.length) return box.replaceChildren(el('p', 'cf-edit-hint', 'Nichts gefunden.'));
+    box.replaceChildren(...covers.map((offer, i) => {
+      const pick = el('button', 'cf-offer');
+      pick.type = 'button';
+      const img = el('img');
+      img.src = offer.url;
+      img.alt = '';
+      img.loading = 'lazy';
+      const caption = el('span', null, [offer.title, offer.year].filter(Boolean).join(' · '));
+      pick.append(img, caption);
+      if (offer.songs) pick.append(el('small', null, offer.songs === album.track_count
+        ? (offer.songs === 1 ? 'enthält deinen Song' : `enthält alle ${offer.songs} Songs`)
+        : `enthält ${offer.songs} von ${album.track_count} Songs`));
+      pick.title = `Quelle: ${offer.source}`;
+      pick.addEventListener('click', async () => {
+        box.querySelectorAll('.cf-offer').forEach(b => { b.disabled = true; });
+        if (!await send(`api/collection/${album.id}/cover`, { choice: i }, 'PUT')) {
+          box.querySelectorAll('.cf-offer').forEach(b => { b.disabled = false; });
+          return;
+        }
+        const differs = offer.title && offer.title.trim().toLowerCase() !== album.title.trim().toLowerCase();
+        if (differs && confirm(`Die Platte auch in „${offer.title}“${offer.year ? ` (${offer.year})` : ''} umbenennen?`)) {
+          await rename(album, offer.title, offer.year ?? album.year ?? '');
+        } else {
+          await refresh(album.id);
+        }
+      });
+      return pick;
+    }));
+  }
+
+  async function send(url, body, method = 'POST') {
+    const r = await fetch(url, {
+      method, credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Vinyl': '1' },
+      body: body == null ? undefined : JSON.stringify(body),
+    });
     if (r.status === 401) {
       alert('Zum Bearbeiten der Sammlung bitte in den Einstellungen anmelden.');
       onNeedsLogin?.();
       return false;
     }
     if (!r.ok) { alert(`Das hat nicht geklappt (${r.status}).`); return false; }
-    return true;
+    return r;
   }
 
   async function removeAlbum(album) {

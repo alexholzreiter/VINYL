@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS tracks (
     last_played REAL NOT NULL,
     UNIQUE (album_id, key)
 );
+-- album names the services use for a record the owner filed elsewhere (merged or renamed)
+CREATE TABLE IF NOT EXISTS album_aliases (
+    key TEXT PRIMARY KEY,
+    album_id INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS plays (
     track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
     played_at REAL NOT NULL
@@ -65,6 +70,9 @@ class History:
         self.db.row_factory = sqlite3.Row
         self.db.execute('PRAGMA foreign_keys = ON')
         self.db.executescript(SCHEMA)
+        columns = {r['name'] for r in self.db.execute('PRAGMA table_info(albums)')}
+        if 'cover_at' not in columns:      # added later: when the cover last changed
+            self.db.execute('ALTER TABLE albums ADD COLUMN cover_at REAL')
         self._rekey()
 
     def _rekey(self):
@@ -94,9 +102,21 @@ class History:
 
     def album_id(self, track) -> int | None:
         """The collection entry a track belongs to, if it is already there."""
-        key = self._album_of(track)[0]
         with self.lock:
-            row = self.db.execute('SELECT id FROM albums WHERE key = ?', (key,)).fetchone()
+            return self._resolve(track)
+
+    def _resolve(self, track) -> int | None:
+        """Same album name, else an album name the owner merged or renamed away, else the
+        record this song is already filed on (services name compilations and reissues)."""
+        key = self._album_of(track)[0]
+        row = self.db.execute('SELECT id FROM albums WHERE key = ?', (key,)).fetchone() \
+            or self.db.execute('SELECT album_id AS id FROM album_aliases WHERE key = ?', (key,)).fetchone()
+        if not row:
+            artist = normalise(primary_artist(track.artist or 'Unbekannt'))
+            row = self.db.execute(
+                "SELECT t.album_id AS id FROM tracks t JOIN albums a ON a.id = t.album_id "
+                "WHERE t.key = ? AND substr(a.key, 1, instr(a.key, char(0)) - 1) = ? "
+                "ORDER BY t.plays DESC LIMIT 1", (normalise(track.title), artist)).fetchone()
         return row['id'] if row else None
 
     def track_id(self, track) -> int | None:
@@ -114,7 +134,8 @@ class History:
         now = now or time.time()
         album_key, artist, album_title = self._album_of(track)
         with self.lock, self.db:
-            row = self.db.execute('SELECT id, cover_type FROM albums WHERE key = ?', (album_key,)).fetchone()
+            known = self._resolve(track)
+            row = self.db.execute('SELECT id, cover_type FROM albums WHERE id = ?', (known,)).fetchone() if known else None
             if row:
                 album_id = row['id']
                 self.db.execute('UPDATE albums SET last_played = ?, year = COALESCE(year, ?) WHERE id = ?',
@@ -141,7 +162,45 @@ class History:
         data, content_type = cover
         self.covers.mkdir(exist_ok=True)
         (self.covers / str(album_id)).write_bytes(data)
-        self.db.execute('UPDATE albums SET cover_type = ? WHERE id = ?', (content_type, album_id))
+        self.db.execute('UPDATE albums SET cover_type = ?, cover_at = ? WHERE id = ?', (content_type, time.time(), album_id))
+
+    def album_name(self, album_id: int) -> tuple[str, str | None] | None:
+        with self.lock:
+            row = self.db.execute('SELECT title, year FROM albums WHERE id = ?', (album_id,)).fetchone()
+        return (row['title'], row['year']) if row else None
+
+    def set_cover(self, album_id: int, cover: tuple[bytes, str]) -> bool:
+        """Replace an album's cover (chosen by the owner)."""
+        with self.lock, self.db:
+            if not self.db.execute('SELECT 1 FROM albums WHERE id = ?', (album_id,)).fetchone():
+                return False
+            self._save_cover(album_id, cover)
+        return True
+
+    def update_album(self, album_id: int, title: str | None = None, year: str | None = None) -> int | None:
+        """Rename an album or fix its year. Returns its id, or the id of the album it was
+        merged into because one with that name already exists."""
+        with self.lock:
+            row = self.db.execute('SELECT * FROM albums WHERE id = ?', (album_id,)).fetchone()
+        if not row:
+            return None
+        title = (title or '').strip() or row['title']
+        year = row['year'] if year is None else (year.strip() or None)
+        new_key = self.key(row['artist'], title)
+        with self.lock:
+            twin = self.db.execute('SELECT id FROM albums WHERE key = ? AND id != ?', (new_key, album_id)).fetchone()
+        if twin:
+            self.merge(album_id, twin['id'])
+            return twin['id']
+        with self.lock, self.db:
+            if new_key != row['key']:
+                self._alias(row['key'], album_id)
+                self.db.execute('DELETE FROM album_aliases WHERE key = ?', (new_key,))
+            self.db.execute('UPDATE albums SET key = ?, title = ?, year = ? WHERE id = ?', (new_key, title, year, album_id))
+        return album_id
+
+    def _alias(self, key: str, album_id: int):
+        self.db.execute('INSERT OR REPLACE INTO album_aliases (key, album_id) VALUES (?, ?)', (key, album_id))
 
     def albums(self, limit: int = 100) -> list[dict]:
         """Most recently played first, with play counts and the favourite song."""
@@ -167,7 +226,8 @@ class History:
                 'id': a['id'], 'artist': a['artist'], 'title': a['title'], 'year': a['year'],
                 'plays': a['plays'], 'first_played': a['first_played'], 'last_played': a['last_played'],
                 # ids of removed albums can come back: the version keeps browsers from showing a cached old cover
-                'cover': f'api/collection/{a["id"]}/cover?v={int(a["first_played"])}' if a['cover_type'] else None,
+                'cover': f'api/collection/{a["id"]}/cover?v={int((a["cover_at"] or a["first_played"]) * 1e6)}'
+                if a['cover_type'] else None,
                 'favorite': songs[0] if songs else None,
                 'tracks': songs,
                 'track_count': len(songs),
@@ -201,7 +261,13 @@ class History:
             dst = self.db.execute('SELECT cover_type FROM albums WHERE id = ?', (target_id,)).fetchone()
             if src and src['cover_type'] and not dst['cover_type']:
                 (self.covers / str(source_id)).replace(self.covers / str(target_id))
-                self.db.execute('UPDATE albums SET cover_type = ? WHERE id = ?', (src['cover_type'], target_id))
+                self.db.execute('UPDATE albums SET cover_type = ?, cover_at = ? WHERE id = ?',
+                                (src['cover_type'], time.time(), target_id))
+            # the services will keep using the merged record's name: file it here from now on
+            self.db.execute('UPDATE album_aliases SET album_id = ? WHERE album_id = ?', (target_id, source_id))
+            old = self.db.execute('SELECT key FROM albums WHERE id = ?', (source_id,)).fetchone()
+            if old:
+                self._alias(old['key'], target_id)
         self.remove(source_id)
         return True
 

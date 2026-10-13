@@ -610,6 +610,81 @@ def find_cover(track: Track, http: requests.Session) -> tuple[bytes, str] | None
     return None
 
 
+def cover_candidates(artist: str, album: str, songs: list[str], http: requests.Session,
+                     limit: int = 8) -> list[dict]:
+    """Covers to choose from when the automatic one is wrong: the records that contain
+    most of this album's songs (checked against their track lists) come first."""
+    deezer: dict[int, int] = {}          # Deezer album id → how often the searches found it
+    found: list[dict] = []
+
+    def safely(lookup, *args):
+        try:
+            return lookup(*args)
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as err:
+            log.info('Cover search failed: %s', err)
+
+    def by_song(song):
+        r = http.get('https://api.deezer.com/search', timeout=8, params={'q': f'{artist} {song}', 'limit': 15})
+        r.raise_for_status()
+        for hit in r.json().get('data') or []:
+            if _same_artist(hit.get('artist', {}).get('name', ''), artist) and hit.get('album', {}).get('id'):
+                deezer[hit['album']['id']] = deezer.get(hit['album']['id'], 0) + 1
+
+    def by_name():
+        r = http.get('https://api.deezer.com/search/album', timeout=8, params={'q': f'{artist} {album}', 'limit': 6})
+        r.raise_for_status()
+        for rec in r.json().get('data') or []:
+            if _same_artist(rec.get('artist', {}).get('name', ''), artist) and rec.get('id'):
+                deezer.setdefault(rec['id'], 0)
+
+    def deezer_album(album_id):
+        r = http.get(f'https://api.deezer.com/album/{album_id}', timeout=8)
+        r.raise_for_status()
+        data = r.json()
+        on_record = {norm_title(t.get('title')) for t in (data.get('tracks') or {}).get('data') or []}
+        found.append({'title': data.get('title', ''), 'url': data.get('cover_xl'),
+                      'year': (data.get('release_date') or '')[:4] or None, 'source': 'Deezer',
+                      'songs': sum(1 for song in set(map(norm_title, songs))
+                                   # "Ganz Wien - 2022 Remaster" is the same song
+                                   if any(t == song or t.startswith(song + ' ') for t in on_record))})
+
+    def itunes_albums():
+        r = http.get('https://itunes.apple.com/search', timeout=8, params={
+            'term': f'{artist} {album}', 'media': 'music', 'entity': 'album', 'limit': 6})
+        r.raise_for_status()
+        for rec in r.json().get('results') or []:
+            art = rec.get('artworkUrl100')
+            if art and _same_artist(rec.get('artistName', ''), artist):
+                found.append({'title': rec.get('collectionName', ''), 'url': art.replace('100x100bb', '600x600bb'),
+                              'year': (rec.get('releaseDate') or '')[:4] or None, 'source': 'Apple Music', 'songs': 0})
+
+    for song in songs[:6]:
+        safely(by_song, song)
+    safely(by_name)
+    for album_id in sorted(deezer, key=lambda i: -deezer[i])[:10]:     # most promising first
+        safely(deezer_album, album_id)
+    safely(itunes_albums)
+    best: dict[str, dict] = {}
+    for offer in found:               # one offer per record name: the one with most songs
+        key = norm_title(offer['title'])
+        if offer['url'] and (key not in best or offer['songs'] > best[key]['songs']):
+            best[key] = offer
+    # among equals, studio records before live recordings
+    live = re.compile(r'\blive\b', re.I)
+    return sorted(best.values(), key=lambda o: (-o['songs'], bool(live.search(o['title']))))[:limit]
+
+
+def download_cover(url: str, http: requests.Session) -> tuple[bytes, str] | None:
+    try:
+        r = http.get(url, timeout=10, headers={'User-Agent': USER_AGENT})
+        r.raise_for_status()
+    except requests.RequestException as err:
+        log.info('Cover download failed: %s', err)
+        return None
+    ctype = r.headers.get('Content-Type', 'image/jpeg').split(';')[0]
+    return (r.content, ctype) if ctype.startswith('image/') and 0 < len(r.content) < 5_000_000 else None
+
+
 # ── scheduling ───────────────────────────────────────────────────────────────
 
 class Scheduler:
@@ -717,6 +792,7 @@ class TurntableListener:
         self.rpm: int | None = None
         self.track: Track | None = None
         self.cover: tuple[bytes, str] | None = None
+        self.cover_edits = 0          # the owner chose another cover for the current record
         self.identifying = False
         self.error: str | None = None
         self.track_started_at: float | None = None
@@ -785,6 +861,13 @@ class TurntableListener:
                 # newly configured: identify the song that is already playing
                 self.scheduler.track_started(time.monotonic(), self.chain.snippet_seconds)
 
+    def replace_cover(self, cover: tuple[bytes, str]):
+        """The owner picked another cover for the record that is playing."""
+        with self.lock:
+            self.cover = cover
+            self.cover_edits += 1
+        self._persist()
+
     # ── public, thread-safe snapshots ─────────────────────────────────────────
     def snapshot(self) -> dict:
         with self.lock:
@@ -794,7 +877,7 @@ class TurntableListener:
             if track:
                 track['current'] = self.is_current()
             if track and self.cover:
-                track['cover'] = f'api/cover?v={int(self.track.recognized_at)}'
+                track['cover'] = f'api/cover?v={int(self.track.recognized_at)}.{self.cover_edits}'
             if not self.chain.providers:
                 state = 'off'
             elif self.identifying:

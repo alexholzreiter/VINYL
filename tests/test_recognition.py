@@ -661,3 +661,37 @@ def test_run_out_click_alone_is_not_enough_before_two_minutes():
     assert listener.source == 'paused'
     feed(listener, pcm_frames(40, clicks_every=1.8, seed=2), t)
     assert listener.source == 'side_end' and listener.rpm == 33
+
+
+def test_cover_candidates_prefer_the_record_with_all_songs():
+    class Resp:
+        def __init__(self, data): self.data = data
+        def raise_for_status(self): pass
+        def json(self): return self.data
+
+    def hit(album_id):
+        return {'artist': {'name': 'Falco'}, 'album': {'id': album_id}}
+
+    records = {1: ('Einzelhaft', '1982', ['Ganz Wien', 'Zuviel Hitze']),
+               2: ('Falco 60', '2017', ['Der Kommissar', 'Ganz Wien (Remastered)', 'Jeanny']),
+               3: ("100 80's Hits", '2009', ['Der Kommissar']),
+               4: ('Der Kommissar', '1982', ['Der Kommissar'])}
+
+    class Http:
+        def get(self, url, params=None, **kw):
+            if '/album/' in url:
+                title, year, tracks = records[int(url.rsplit('/', 1)[1])]
+                return Resp({'title': title, 'release_date': f'{year}-01-01', 'cover_xl': f'https://dz/{title}.jpg',
+                             'tracks': {'data': [{'title': t} for t in tracks]}})
+            if url.endswith('/search') and 'Ganz Wien' in params['q']:
+                return Resp({'data': [hit(1), hit(1)]})       # the same record twice must count once
+            if url.endswith('/search'):
+                return Resp({'data': [hit(3), hit(4), hit(2)]})
+            if 'itunes' in url:
+                return Resp({'results': [{'collectionName': 'Falco 60', 'artistName': 'Falco',
+                                          'artworkUrl100': 'https://mz/100x100bb.jpg', 'releaseDate': '2017-02-17'}]})
+            return Resp({'data': []})
+
+    offers = rec.cover_candidates('Falco', "100 80's Hits", ['Ganz Wien', 'Der Kommissar'], Http())
+    assert offers[0]['title'] == 'Falco 60' and offers[0]['songs'] == 2 and offers[0]['year'] == '2017'
+    assert [o['songs'] for o in offers] == [2, 1, 1, 1]

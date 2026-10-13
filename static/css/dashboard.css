@@ -321,6 +321,22 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 .cf-memory { margin: 0; font-size: 13px; color: var(--ok); display: inline-flex; align-items: center; gap: 6px; }
 .cf-brain { display: inline-flex; color: var(--ok); vertical-align: -3px; margin-right: 5px; }
 .cf-brain .brain { width: 14px; height: 14px; }
+.cf-input {
+  min-width: 0; flex: 1; padding: 6px 10px; border-radius: 6px; font: inherit; font-size: 13px;
+  color: var(--text); background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong);
+}
+.cf-input:focus { outline: none; border-color: var(--gold-deep); }
+.cf-year { flex: 0 0 72px; }
+.cf-offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.cf-offer {
+  display: grid; gap: 4px; padding: 6px; border-radius: 8px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--text); font: inherit;
+}
+.cf-offer:hover:not(:disabled) { border-color: var(--gold-deep); }
+.cf-offer:disabled { opacity: .5; cursor: progress; }
+.cf-offer img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
+.cf-offer span { font-size: 11.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.cf-offer small { font-size: 10.5px; color: var(--ok); }
 .cf-placeholder {
   width: 100%; height: 100%; border-radius: 4px; display: grid; place-items: center;
   background:
