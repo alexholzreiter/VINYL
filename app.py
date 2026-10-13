@@ -155,6 +155,11 @@ def status():
     source = demo_source() if DEMO_AUDIO else icecast_source()
     since, stream_uptime = parse_stream_start(source.get('stream_start', ''))
     services = {name: service_active(name) for name in SERVICES}
+    system = {'sysup': system_uptime(), 'temp': cpu_temperature(), 'ram': memory_percent()}
+    if DEMO_AUDIO:
+        # demo mode stands in for a whole Pi, so the dashboard looks complete on a laptop
+        services = {name: True for name in SERVICES}
+        system = {'sysup': '12d 4h 18m', 'temp': 47.8, 'ram': 31}
     turntable = listener.snapshot()
     return jsonify(
         icecast=services['icecast2'],
@@ -168,9 +173,7 @@ def status():
         mount=MOUNT,
         since=since,
         streamup=stream_uptime,
-        sysup=system_uptime(),
-        temp=cpu_temperature(),
-        ram=memory_percent(),
+        **system,
         turntable={k: turntable[k] for k in ('source', 'rpm', 'level')},
         recognition={k: v for k, v in turntable['recognition'].items() if k != 'providers'},
     )

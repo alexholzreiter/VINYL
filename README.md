@@ -1,155 +1,201 @@
-# VINYL
+<div align="center">
 
-A web dashboard for streaming a real turntable from a Raspberry Pi — with an
-interactive 3D record player that plays along.
+# V I N Y L
+
+**Your record player, live on every screen in the house.**
+
+Stream a real turntable from a Raspberry Pi — with a hand-built 3D record player
+that plays along, true VU meters, track recognition and a camera that knows
+how to film a spinning record.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-d8b27a?style=flat-square)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3b2a1c?style=flat-square&logo=python&logoColor=white)](requirements.txt)
+[![three.js](https://img.shields.io/badge/three.js-r168-1b1b1f?style=flat-square&logo=threedotjs&logoColor=white)](https://threejs.org)
+[![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-3%20and%20newer-c51a4a?style=flat-square&logo=raspberrypi&logoColor=white)](#install-on-the-raspberry-pi)
+[![No build step](https://img.shields.io/badge/build%20step-none-6a8f73?style=flat-square)](#development)
+
+<img src="docs/images/dashboard.jpg" alt="VINYL dashboard: 3D turntable playing a record, now-playing card with cover art, analog VU meters and stream status" width="100%">
+
+</div>
+
+---
+
+## Why
+
+A turntable in the living room, a Raspberry Pi next to it, and the music
+playing on the phone in the kitchen. **VINYL** is the dashboard for exactly
+that: it plays the live stream in any browser, shows what's on the platter and
+looks the part — a dark studio aesthetic around a 3D turntable that mirrors
+what the real one is doing.
+
+## Highlights
+
+|  |  |
+|---|---|
+| 🎛️ **3D turntable, built in code** | Plinth, platter, tonearm and record are modelled from scratch in three.js — no model or image files. Procedural vinyl with real track bands and the anisotropic groove sheen that makes records look like records. The arm lifts, swings in and lowers; the platter spins up like a direct drive; the 33⅓ strobe dots stand still at the right speed. |
+| 🎬 **Camera tour** | One click and the camera films your record like a music video: seven shots from the stylus in the groove to the spinning label, widescreen bars and the current song as caption. Works in fullscreen, too. |
+| 🔎 **Knows what's playing** | Track recognition via AudD, ACRCloud or AcoustID with automatic fallback. The cover lands on the "Now playing" card and on the label of the 3D record. |
+| 💿 **Knows when the side ends** | Listens for the once-per-revolution click of the run-out groove and tells you it's time to flip the record — banner, optional chime, and the 3D arm rides the run-out. |
+| 📈 **Real VU meters** | A true VU scale with needle ballistics modelled after the real movement (0 VU = −18 dBFS), plus a peak LED. |
+| ⚙️ **Settings in the browser** | API keys, service order and silence calibration behind an admin password — saved instantly, without interrupting the music. |
+| 🏠 **Runs on your LAN** | No CDN, no external fonts, no cloud account needed. Only the optional recognition services talk to the internet. |
+
+## The camera tour
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/tour-grooves.jpg" alt="Low camera gliding over the grooves of the spinning record"></td>
+    <td width="50%"><img src="docs/images/tour-tonearm.jpg" alt="Profile view along the tonearm over the record"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/tour-label.jpg" alt="Top-down view of the spinning label showing the recognised album cover"></td>
+    <td width="50%"><img src="docs/images/tour-overview.jpg" alt="Wide establishing shot of the turntable"></td>
+  </tr>
+</table>
+
+Drag, press <kbd>Esc</kbd> or hit "Nahansicht" to take the camera back.
+<kbd>F</kbd> toggles fullscreen.
+
+## Settings and phone
+
+<table>
+  <tr>
+    <td width="68%"><img src="docs/images/settings.jpg" alt="Settings dialog with recognition services, silence calibration and notifications"></td>
+    <td width="32%"><img src="docs/images/mobile.jpg" alt="VINYL on a phone"></td>
+  </tr>
+</table>
+
+## How it works
 
 ```
-Turntable → USB audio interface → DarkIce → Icecast2 → VINYL (Flask) → your browser
+Turntable ─▶ USB audio interface ─▶ DarkIce ─▶ Icecast2 ─┬─▶ VINYL (Flask) ─▶ browsers in your network
+                                                         │      │
+                                                         │      ├─ /audio        stream proxy, one port for everything
+                                                         │      ├─ /api/status   Icecast, services, Pi health
+                                                         └──────┴─ listener      ffmpeg → pauses, run-out, recognition
 ```
 
-- **3D turntable** built entirely in code with three.js. Procedural vinyl
-  with track bands and an anisotropic groove sheen, a cueing tonearm that
-  lifts, swings in and lowers, direct-drive spin-up, a working strobe and
-  image-based studio lighting. No image or model files.
-- **Camera tour** ("Kamerafahrt"): a music-video style flight through seven
-  shots — stylus macro, grazing pass over the grooves, top-down on the spinning
-  label, along the tonearm, the strobe — with widescreen bars and the current
-  song as caption.
-- **Live player** that proxies the Icecast stream through the dashboard, so
-  only one port needs to be reachable.
-- **Analog VU meters** with a true VU scale and needle ballistics
-  (0 VU = −18 dBFS).
-- **Status** for Icecast, DarkIce, listeners, bitrate, CPU temperature, memory
-  and uptime.
-- **Track recognition** (optional): identifies the record that is playing via
-  AudD, ACRCloud or AcoustID, with automatic fallback, and puts the cover on
-  the 3D record label.
-- **Knows when a side ends** by listening for the run-out groove, and when the
-  turntable pauses; the 3D deck mirrors the real one.
-- **Settings page** with admin password for API keys and calibration.
-- Works offline on your LAN: no CDNs, no external fonts.
+The listener decodes the stream locally and follows the turntable: **music**,
+**paused** (10 s of silence) or **side end** (run-out click every 1.8 s at
+33⅓ or 1.33 s at 45 rpm). Only while music plays, shortly after a new song
+starts, does it send a short snippet to a recognition service — and if the
+service reports the song length, the next lookup waits for the end of the song.
 
-The interface is in German.
+## Install on the Raspberry Pi
 
-## Requirements
-
-- Python 3.10+
-- A working Icecast2 mountpoint, usually fed by DarkIce on a Raspberry Pi.
-  The dashboard reads `systemctl` to show whether `icecast2` and `darkice` are
-  running; on other systems those two show as offline.
-
-## Quick start
+You need a turntable with a line/phono-preamp output, a USB audio interface,
+and a Pi running **DarkIce → Icecast2** (plenty of guides exist for that part;
+VINYL only needs the Icecast mountpoint).
 
 ```bash
+sudo apt install ffmpeg libchromaprint-tools   # listener + optional AcoustID
+git clone https://github.com/alexholzreiter/VINYL.git ~/vinyl
+cd ~/vinyl
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-VINYL_ICECAST_URL=http://127.0.0.1:8000 VINYL_MOUNT=/rapi.mp3 .venv/bin/python app.py
+cp .env.example .env                            # adjust Icecast URL and mountpoint
 ```
 
-Then open `http://<pi-address>:8080`.
+Run it as a service, so it starts with the Pi and restarts on failure:
 
-### Configuration
+```bash
+sed "s/__USER__/$USER/g" deploy/vinyl.service | sudo tee /etc/systemd/system/vinyl.service
+sudo systemctl daemon-reload && sudo systemctl enable --now vinyl
+```
 
-All settings are environment variables (see [`.env.example`](.env.example)):
+Open `http://<pi-address>:8080`, click the gear and set an admin password.
+That's it.
+
+### Track recognition
+
+Pick one or more services in the settings — VINYL asks them in your order and
+moves on when one has no match, no quota left or a bad key.
+
+| Service | What you need | Notes |
+|---|---|---|
+| [AudD](https://audd.io) | API token | 300 free requests, then pay-as-you-go. Matches from anywhere in a song |
+| [ACRCloud](https://www.acrcloud.com) | host, access key, secret | Free trial. Create an "Audio & Video Recognition" project with the *ACRCloud Music* bucket; ticking *deezer* gives better covers |
+| [AcoustID](https://acoustid.org) | application key | Free and open, **experimental** here: built for whole files, so VINYL tries several typical song lengths |
+
+Covers come from the service, then Deezer, iTunes and MusicBrainz / Cover Art
+Archive — whichever has one first. Shazam has no public API.
+
+> **Privacy** — nothing leaves your network unless a service is configured,
+> and then only ~12–30 s snippets while music is playing. Saved API keys are
+> never sent back to the browser.
+
+### Calibrating pauses
+
+Lift the tonearm, open the settings and press **"Auf aktuelles Rauschen + 6 dB
+setzen"**. The live meter shows your noise floor; everything below the
+threshold counts as silence.
+
+## Configuration
+
+Everything important is in the settings dialog. Environment variables (see
+[`.env.example`](.env.example)) set the basics and act as defaults:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `VINYL_ICECAST_URL` | `http://127.0.0.1:8000` | Icecast base URL |
 | `VINYL_MOUNT` | `/rapi.mp3` | Mountpoint to play and report on |
-| `VINYL_STATION` | `VINYL Radio` | Fallback station name (Icecast's `server_name` wins) |
+| `VINYL_STATION` | `VINYL Radio` | Fallback station name |
 | `VINYL_HOST` / `VINYL_PORT` | `0.0.0.0` / `8080` | Listen address |
-| `VINYL_DEMO_AUDIO` | – | Path to an MP3 that is looped as a fake live stream, for development without a Pi |
-| `VINYL_SILENCE_DB` | `-48` | Silence threshold; also adjustable in the settings page |
-| `VINYL_SETTINGS_FILE` | `data/settings.json` | Where the settings page stores its values |
-| `VINYL_RECOGNITION` | – | `demo` for a fake recogniser during development |
+| `VINYL_SILENCE_DB` | `-48` | Silence threshold (also in the settings) |
+| `VINYL_SETTINGS_FILE` | `data/settings.json` | Where settings and keys are stored (mode 600) |
+| `VINYL_DEMO_AUDIO` | – | Loop a local MP3 as a fake live stream — no Pi needed |
+| `VINYL_RECOGNITION` | – | `demo` returns a fixed fake track for UI work |
 
-API keys can also be given as `VINYL_AUDD_TOKEN`, `VINYL_ACRCLOUD_HOST`,
-`VINYL_ACRCLOUD_KEY`, `VINYL_ACRCLOUD_SECRET` and `VINYL_ACOUSTID_KEY`; the
-settings page is the easier way.
-
-## Settings page
-
-Open the gear icon in the dashboard (`/settings`). On first visit you set an
-admin password; after that the page asks for it. There you can
-
-- enter API keys for the recognition services, switch them on and off and set
-  the order in which they are asked,
-- calibrate the silence threshold against a live level meter,
-- enable a chime and system notifications for the end of a side (per device),
-- set the station name.
-
-Settings are stored in `data/settings.json` (mode 600) and apply immediately.
-Saved keys are never sent back to the browser, only a masked hint. Environment
-variables still work as defaults. Forgot the password?
-`.venv/bin/python settings.py reset-password` on the Pi.
-
-## Pauses, side end and track recognition
-
-A background thread decodes the stream with `ffmpeg` (`sudo apt install ffmpeg`)
-and follows what the turntable is doing. This happens locally on the Pi:
-
-- **Music / pause:** silence between songs is ignored; after 10 s of silence
-  the turntable counts as paused and the 3D arm returns.
-- **End of side:** in the locked run-out groove the stylus clicks once per
-  revolution (every 1.8 s at 33⅓, 1.33 s at 45 rpm). VINYL listens for that
-  rhythm, shows a banner, optionally chimes, and the 3D arm rides the run-out.
-- **Track recognition:** only while music plays, shortly after a new song
-  starts, a snippet goes to the first ready service. No match, no quota or a
-  bad key moves on to the next service; failing services pause themselves
-  (10 minutes, or 6 hours for key/quota errors). If the service reports the
-  song length, the next lookup waits for the end of the song.
-
-| Service | What you need | Notes |
-|---|---|---|
-| [AudD](https://audd.io) | API token | 300 free requests, then paid. Matches from anywhere in a song |
-| [ACRCloud](https://www.acrcloud.com) | host, access key, secret | Free trial. Create an "Audio & Video Recognition" project |
-| [AcoustID](https://acoustid.org) | application key, plus `sudo apt install libchromaprint-tools` | Free and open, **experimental** here: it is built for whole files and only compares songs of similar length, so VINYL tries several typical lengths |
-
-Shazam has no public API. Cover art comes from the service or from
-MusicBrainz / the Cover Art Archive. `VINYL_RECOGNITION=demo` returns a fixed
-fake track for UI work.
-
-**Privacy:** nothing leaves your network unless a service is configured, and
-then only short snippets while music is playing. Rare pressings, bootlegs and
-records played at the wrong speed may not be recognised.
-
-**System notifications** need HTTPS; over plain `http://` in the home network
-browsers block them. The banner and the chime work everywhere.
+API keys can also come from `VINYL_AUDD_TOKEN`, `VINYL_ACRCLOUD_HOST`,
+`VINYL_ACRCLOUD_KEY`, `VINYL_ACRCLOUD_SECRET` and `VINYL_ACOUSTID_KEY`.
+Forgot the admin password? `.venv/bin/python settings.py reset-password`.
 
 ## Development
 
+No Pi required — demo mode loops any MP3 as if it were the turntable:
+
 ```bash
-.venv/bin/pip install pytest
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
+VINYL_DEMO_AUDIO=~/Music/some.mp3 VINYL_RECOGNITION=demo .venv/bin/python app.py
 .venv/bin/python -m pytest
-VINYL_DEMO_AUDIO=~/Music/test.mp3 .venv/bin/python app.py
 ```
 
-There is no build step. The frontend is plain ES modules:
+There is no build step; the frontend is plain ES modules with a pinned,
+vendored three.js.
 
 ```
-app.py                          Flask app: status API, stream proxy, cover endpoint
-recognition.py                  stream listener: pauses, run-out, recognition services
-settings.py                     settings file and admin password
-static/js/main.js               wires the dashboard together
-static/js/settings.js           settings page
-static/js/dashboard/            player, VU meters, status polling
-static/js/turntable/            the 3D deck
-  ├─ index.js                   scene setup and the turntable's mechanics
-  ├─ parts.js                   geometry (plinth, platter, record, tonearm …)
-  ├─ textures.js                procedural textures and the record label
-  ├─ studio.js                  renderer, environment lighting, shadows
-  ├─ orbit.js                   camera controls
-static/vendor/three/            pinned three.js build
+app.py                     Flask: status API, stream proxy, settings & auth API
+recognition.py             listener: pauses, run-out detection, services, covers
+settings.py                settings file and admin password
+templates/                 dashboard, settings page, shared settings panel
+static/js/main.js          dashboard wiring: player, status, dialog, fullscreen
+static/js/settings.js      settings UI
+static/js/dashboard/       player, VU meters, status polling, notifications
+static/js/turntable/       the 3D deck
+  ├─ index.js              scene and the turntable's mechanics
+  ├─ parts.js              plinth, platter, record, tonearm, controls
+  ├─ textures.js           procedural vinyl, brushed metal, record label
+  ├─ studio.js             renderer, studio lighting, shadows
+  ├─ orbit.js              camera controls
+  └─ tour.js               the camera tour's shot list
+tests/                     pytest suite (API, settings, listener, services)
+deploy/vinyl.service       systemd unit
 ```
 
 In the browser console, `document.querySelector('#stage').vinyl` exposes the
-scene, camera and mechanical state for debugging.
+scene, camera, mechanics and the tour (`tour.jump(shot)`) for debugging.
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+See [docs/ROADMAP.md](docs/ROADMAP.md) — next up: cuts in the camera tour
+that land on the beat, a recently-played list, and HTTPS so phone
+notifications work.
 
 ## License
 
 [MIT](LICENSE). Third-party components are listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The interface is in German.
+
+The quality bar was inspired by
+[thebuggeddev/vinyl](https://github.com/thebuggeddev/vinyl); no code or
+assets were taken from it.

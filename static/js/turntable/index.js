@@ -223,7 +223,7 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle, onTourC
   schedule();
 
   // handle for debugging from the console: document.querySelector('#stage').vinyl
-  host.vinyl = { scene, camera, renderer, state, deck, orbit };
+  host.vinyl = { scene, camera, renderer, state, deck, orbit, tour };
 
   return {
     /** 'play' | 'stop' | 'side_end' */

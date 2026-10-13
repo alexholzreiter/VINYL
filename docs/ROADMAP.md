@@ -12,6 +12,9 @@
 - [x] Track recognition (AudD / ACRCloud / AcoustID) with automatic fallback, cover art as record label
 - [x] Settings page with admin password
 - [x] Pause and end-of-side detection (run-out groove click), mirrored by the 3D deck
+- [x] Camera tour with widescreen bars and song caption; fullscreen stage
+- [x] Covers via Deezer / iTunes / MusicBrainz fallback; last track survives restarts
+- [x] README with screenshots
 
 ## Next
 
@@ -20,7 +23,9 @@
 - [ ] HTTPS (e.g. Caddy with a local CA) so system notifications work on phones
 - [ ] Animate a record change in 3D when a new album is recognised
 - [ ] Recently played list
+- [ ] Camera tour: cut to the next shot on a beat (level peaks)
+- [ ] More detailed cartridge model for the stylus close-up
 - [ ] Optional vinyl crackle layer
 - [ ] Production deployment: systemd unit, threaded WSGI server
-- [ ] Screenshots / short video for the README
+- [ ] Short video / GIF of the camera tour for the README
 - [ ] Performance check on low-end phones (shadow map size, pixel ratio)

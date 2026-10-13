@@ -46,8 +46,8 @@ function shots(anchors) {
       pose: t => ({ pos: V(34 - 4 * t, 9.5 - 1.5 * t, -4 + 10 * t), target: anchors.stylus().lerp(V(14, 5.5, -9.5), 0.55 - 0.3 * t) }),
     },
     { // strobe dots glowing in the lamp light
-      duration: 7, fov: [22, 20],
-      pose: t => ({ pos: V(-26 + 3 * t, 3.2 - 0.4 * t, 21 - 2 * t), target: V(-15.5, 1.8, 10.5) }),
+      duration: 7, fov: [26, 24],
+      pose: t => ({ pos: V(-38 + 5 * t, 7 - 1.2 * t, 31 - 4 * t), target: V(-13, 2, 8) }),
     },
     { // low dolly along the front, past the badge
       duration: 9, fov: [30, 30],
@@ -98,6 +98,12 @@ export function createTour(camera, anchors, { reducedMotion = false } = {}) {
     },
     stop() {
       active = false;   // the orbit eases the horizon and field of view back
+    },
+    /** Jump straight into a shot (debugging, README screenshots). */
+    jump(shotIndex, progress = 0.5) {
+      index = ((shotIndex % list.length) + list.length) % list.length;
+      phase = 'shot';
+      t = progress;
     },
     update(dt) {
       if (!active) return false;
