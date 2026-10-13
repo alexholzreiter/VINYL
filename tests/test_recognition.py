@@ -375,10 +375,10 @@ def feed(listener, frames_, t0=0.0):
 
 
 def test_listener_states_music_pause_and_side_end():
-    listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', side_end_seconds=28)
     t = feed(listener, loud(3))
     assert listener.source == 'music'
-    t = feed(listener, pcm_frames(29, clicks_every=1.8), t)
+    t = feed(listener, pcm_frames(33, clicks_every=1.8), t)
     assert listener.source == 'side_end' and listener.rpm == 33
     t = feed(listener, loud(3), t)
     assert listener.source == 'music' and listener.rpm is None
@@ -531,8 +531,8 @@ def test_stale_last_track_is_not_restored(tmp_path):
 def test_auto_return_turns_a_long_silence_into_side_end():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(25))
-    t = feed(listener, pcm_frames(40), t)
-    assert listener.source == 'paused'                 # 40 s could still be a quiet passage
+    t = feed(listener, pcm_frames(100), t)
+    assert listener.source == 'paused'                 # 100 s could still be a long quiet passage
     feed(listener, pcm_frames(21), t)
     assert listener.source == 'side_end' and listener.rpm is None
 
@@ -550,7 +550,7 @@ def test_music_time_survives_a_pause_and_resets_after_side_end():
     t = feed(listener, pcm_frames(27), t)        # a pause in the middle of the side
     assert listener.source == 'paused'
     t = feed(listener, loud(12), t)              # 24 s of music on this side now
-    t = feed(listener, pcm_frames(61), t)
+    t = feed(listener, pcm_frames(121), t)
     assert listener.source == 'side_end'
     t = feed(listener, loud(3), t)               # record turned over
     assert listener.source == 'music' and listener.music_seconds < 5
@@ -652,3 +652,12 @@ def test_silence_that_outlasts_the_song_becomes_a_pause():
     listener.track_ends_at = t - 30                    # the song has long ended, silence goes on
     feed(listener, pcm_frames(1), t)
     assert listener.source == 'paused'
+
+
+def test_run_out_click_alone_is_not_enough_before_two_minutes():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
+    t = feed(listener, loud(30))
+    t = feed(listener, pcm_frames(90, clicks_every=1.8), t)
+    assert listener.source == 'paused'
+    feed(listener, pcm_frames(40, clicks_every=1.8, seed=2), t)
+    assert listener.source == 'side_end' and listener.rpm == 33

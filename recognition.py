@@ -638,7 +638,7 @@ class TurntableListener:
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
                  on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
                  auto_return: bool = False, min_side_seconds: float = 240, on_track=None,
-                 auto_return_silence: float = 60):
+                 side_end_seconds: float = 120):
         self.stream_url = source
         self.on_track = on_track     # called with (track, cover) for every newly recognised song
         # Turntables with auto-return lift the arm at the end of a side, so there is no
@@ -658,9 +658,9 @@ class TurntableListener:
         self.buffer: deque[bytes] = deque(maxlen=round(BUFFER_SECONDS / FRAME_SECONDS))
         self.levels: deque[float] = deque(maxlen=10)
         self.quiet_levels: deque[float] = deque(maxlen=900)   # the current silent stretch, for the log
-        # after an auto-return the arm stays up until someone turns the record over, so a
-        # side end needs a long silence; quiet passages in music are much shorter
-        self.auto_return_frames = round(auto_return_silence / FRAME_SECONDS)
+        # A side end needs a long, unbroken silence (run-out click or auto-return alike):
+        # quiet passages in music are much shorter, and a false alarm is worse than a late one.
+        self.side_end_frames = round(side_end_seconds / FRAME_SECONDS)
         self.lock = threading.Lock()
         self.source = 'starting'
         self.rpm: int | None = None
@@ -722,11 +722,13 @@ class TurntableListener:
             pass
 
     # ── configuration (called from the settings page) ─────────────────────────
-    def configure(self, providers: list[Provider], threshold_db: float, auto_return: bool = False):
+    def configure(self, providers: list[Provider], threshold_db: float, auto_return: bool = False,
+                  side_end_seconds: float = 120):
         with self.lock:
             self.chain = ProviderChain(providers, self.on_request)
             self.detector.threshold = threshold_db
             self.auto_return = auto_return
+            self.side_end_frames = round(side_end_seconds / FRAME_SECONDS)
             self.error = None
             if providers and self.source == 'music' and not self.track:
                 # newly configured: identify the song that is already playing
@@ -857,7 +859,7 @@ class TurntableListener:
             self.scheduler.stopped()
             self._change(source='paused')
         elif (self.source == 'paused' and self.auto_return and self.music_seconds >= self.min_side_seconds
-              and self.detector.quiet >= self.auto_return_frames):
+              and self.detector.quiet >= self.side_end_frames):
             self._change(source='side_end', rpm=None)
         elif self.source in ('starting', 'offline') and self.detector.quiet >= self.detector.pause_frames:
             self._change(source='paused')
@@ -870,7 +872,7 @@ class TurntableListener:
             if self._frames % 10 == 0 and self.source == 'paused':
                 rpm = self.runout.detect()
                 self._runout_hits = self._runout_hits + 1 if rpm else 0
-                if rpm and self._runout_hits >= 2:
+                if rpm and self._runout_hits >= 2 and self.detector.quiet >= self.side_end_frames:
                     self.scheduler.stopped()
                     self._change(source='side_end', rpm=rpm)
         else:

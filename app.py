@@ -48,6 +48,7 @@ listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(D
                              threshold_db=float(store.get('silence_db')),
                              providers=build_providers(store), on_request=store.count_request,
                              state_dir=default_path().parent, auto_return=bool(store.get('auto_return')),
+                             side_end_seconds=float(store.get('side_end_seconds')),
                              on_track=collection.record)
 _listener_started = False
 
@@ -259,7 +260,8 @@ def require_admin():
 
 
 def apply_settings():
-    listener.configure(build_providers(store), float(store.get('silence_db')), bool(store.get('auto_return')))
+    listener.configure(build_providers(store), float(store.get('silence_db')), bool(store.get('auto_return')),
+                       float(store.get('side_end_seconds')))
 
 
 @app.get('/api/settings')

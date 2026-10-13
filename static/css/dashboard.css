@@ -446,6 +446,10 @@ a.ghost-button { text-decoration: none; display: inline-flex; align-items: cente
 .field input:focus { border-color: var(--gold-deep); outline: none; }
 .field input::placeholder { color: #5f5d59; font-style: italic; }
 .field input[type="range"] { accent-color: var(--gold); width: 100%; }
+.field select {
+  width: 100%; padding: 10px 12px; background: #0f0f12; color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: 10px; font: 14px var(--sans);
+}
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row input { flex: 1; }
 

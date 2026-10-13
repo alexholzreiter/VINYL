@@ -156,3 +156,12 @@ def test_edits_from_another_process_are_not_overwritten(tmp_path):
     assert SettingsStore(path, env={}).get('auto_return') is True
     assert running.get('auto_return') is True
     assert running.usage() == {'audd': 2}
+
+
+def test_side_end_seconds_is_clamped(tmp_path):
+    store = SettingsStore(tmp_path / 's.json', env={})
+    assert store.get('side_end_seconds') == 120
+    store.update({'side_end_seconds': 10})
+    assert store.get('side_end_seconds') == 60
+    store.update({'side_end_seconds': '300'})
+    assert store.get('side_end_seconds') == 300

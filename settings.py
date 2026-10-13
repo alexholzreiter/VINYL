@@ -22,7 +22,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 PROVIDERS = ('audd', 'acrcloud', 'acoustid')
 SECRET_FIELDS = ('audd_token', 'acrcloud_key', 'acrcloud_secret', 'acoustid_key')
-PLAIN_FIELDS = ('station', 'silence_db', 'acrcloud_host', 'auto_return')
+PLAIN_FIELDS = ('station', 'silence_db', 'acrcloud_host', 'auto_return', 'side_end_seconds')
 
 # environment variable used as the default for each field
 ENV = {
@@ -41,6 +41,8 @@ DEFAULTS = {
     'acrcloud_host': '',
     # the turntable lifts the arm by itself at the end of a side (no run-out click to hear)
     'auto_return': False,
+    # how long it has to stay silent before VINYL calls it the end of a side
+    'side_end_seconds': 120,
     # order matters: the first provider is asked first
     'providers': [{'id': 'audd', 'enabled': True}, {'id': 'acrcloud', 'enabled': True},
                   {'id': 'acoustid', 'enabled': False}],
@@ -139,6 +141,8 @@ class SettingsStore:
                         value = max(-80.0, min(-20.0, float(value)))
                     elif key == 'auto_return':
                         value = value is True
+                    elif key == 'side_end_seconds':
+                        value = int(max(60, min(600, float(value))))
                     else:
                         value = str(value).strip()[:120]
                     values[key] = value
