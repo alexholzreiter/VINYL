@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -65,6 +66,16 @@ class Track:
         return data
 
 
+_BRACKETS = re.compile(r'\s*[\(\[][^)\]]*[\)\]]')
+
+
+def same_song(a: 'Track', b: 'Track') -> bool:
+    """Services disagree on artists ("Henry Jackman" vs "SCEA") and editions
+    ("(Remastered)"); the title is what identifies a song on the record."""
+    norm = lambda t: re.sub(r'[^\w]+', ' ', _BRACKETS.sub('', t or '').casefold()).strip()
+    return bool(norm(a.title)) and norm(a.title) == norm(b.title)
+
+
 def wav_bytes(pcm: bytes, rate: int = SAMPLE_RATE) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, 'wb') as w:
@@ -106,8 +117,10 @@ class LevelDetector:
     "silence" means below a threshold for a moment, not digital zero.
     """
 
-    def __init__(self, threshold_db: float = -48.0, gap_seconds: float = 1.2,
-                 confirm_seconds: float = 2.0, pause_seconds: float = 10.0):
+    def __init__(self, threshold_db: float = -48.0, gap_seconds: float = 2.0,
+                 confirm_seconds: float = 2.0, pause_seconds: float = 25.0):
+        # pause_seconds is long on purpose: classical and soundtrack records have quiet
+        # passages that dip below the threshold for many seconds
         self.threshold = threshold_db
         self.gap_frames = round(gap_seconds / FRAME_SECONDS)
         self.confirm_frames = round(confirm_seconds / FRAME_SECONDS)
@@ -657,6 +670,7 @@ class TurntableListener:
         self.track_heard_at: float | None = None
         self.track_ends_at: float | None = None
         self._frames = 0
+        self._runout_hits = 0
         self._stop = threading.Event()
         self._restore()
 
@@ -819,17 +833,20 @@ class TurntableListener:
         elif self.source in ('starting', 'offline') and self.detector.quiet >= self.detector.pause_frames:
             self._change(source='paused')
 
-        # The run-out click only matters while it's quiet; check once a second.
+        # The run-out click only matters once the music has really stopped (a confirmed
+        # pause, not a quiet passage), and it must be heard on two checks in a row.
         if self.detector.silent:
             self.runout.feed(pcm)
             self._frames += 1
-            if self._frames % 10 == 0 and self.source != 'side_end':
+            if self._frames % 10 == 0 and self.source == 'paused':
                 rpm = self.runout.detect()
-                if rpm:
+                self._runout_hits = self._runout_hits + 1 if rpm else 0
+                if rpm and self._runout_hits >= 2:
                     self.scheduler.stopped()
                     self._change(source='side_end', rpm=rpm)
         else:
             self._frames = 0
+            self._runout_hits = 0
 
         # Never ask a service during a pause or between songs.
         if (self.source == 'music' and not self.detector.silent and not self.identifying
@@ -870,7 +887,7 @@ class TurntableListener:
         self.scheduler.result(time.monotonic(), track)
         if track is None:
             self._set(error=None, identifying=False)
-        elif self.track and track.key == self.track.key:
+        elif self.track and same_song(track, self.track):
             # same song confirmed: keep track and cover, refresh the timing
             with self.lock:
                 self.track.duration, self.track.offset = track.duration, track.offset

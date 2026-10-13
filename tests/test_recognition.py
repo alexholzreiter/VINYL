@@ -378,11 +378,11 @@ def test_listener_states_music_pause_and_side_end():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
     t = feed(listener, loud(3))
     assert listener.source == 'music'
-    t = feed(listener, pcm_frames(14, clicks_every=1.8), t)
+    t = feed(listener, pcm_frames(29, clicks_every=1.8), t)
     assert listener.source == 'side_end' and listener.rpm == 33
     t = feed(listener, loud(3), t)
     assert listener.source == 'music' and listener.rpm is None
-    feed(listener, pcm_frames(12), t)
+    feed(listener, pcm_frames(27), t)
     assert listener.source == 'paused'
 
 
@@ -531,24 +531,24 @@ def test_stale_last_track_is_not_restored(tmp_path):
 def test_auto_return_turns_a_long_pause_into_side_end():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(25))
-    feed(listener, pcm_frames(12), t)
+    feed(listener, pcm_frames(27), t)
     assert listener.source == 'side_end' and listener.rpm is None
 
 
 def test_auto_return_short_play_is_still_a_pause():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(8))
-    feed(listener, pcm_frames(12), t)
+    feed(listener, pcm_frames(27), t)
     assert listener.source == 'paused'
 
 
 def test_music_time_survives_a_pause_and_resets_after_side_end():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(12))
-    t = feed(listener, pcm_frames(12), t)        # a pause in the middle of the side
+    t = feed(listener, pcm_frames(27), t)        # a pause in the middle of the side
     assert listener.source == 'paused'
     t = feed(listener, loud(12), t)              # 24 s of music on this side now
-    t = feed(listener, pcm_frames(12), t)
+    t = feed(listener, pcm_frames(27), t)
     assert listener.source == 'side_end'
     t = feed(listener, loud(3), t)               # record turned over
     assert listener.source == 'music' and listener.music_seconds < 5
@@ -557,7 +557,7 @@ def test_music_time_survives_a_pause_and_resets_after_side_end():
 def test_without_auto_return_a_long_pause_stays_a_pause():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', min_side_seconds=20)
     t = feed(listener, loud(25))
-    feed(listener, pcm_frames(12), t)
+    feed(listener, pcm_frames(27), t)
     assert listener.source == 'paused'
 
 
@@ -593,3 +593,32 @@ def test_restored_track_is_shown_as_last_recognised(tmp_path):
         first._identify(b'', elapsed=None)
     second = rec.TurntableListener('x', ffmpeg='ffmpeg', state_dir=tmp_path)
     assert second.snapshot()['recognition']['track']['current'] is False
+
+
+# ── regressions from a quiet soundtrack record (Uncharted 4, 13 Oct) ──────────
+
+def test_quiet_passage_with_soft_pulses_is_neither_pause_nor_side_end():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
+    t = feed(listener, loud(30))
+    # 20 s below the threshold with timpani-like pulses every 1.8 s
+    t = feed(listener, pcm_frames(20, clicks_every=1.8), t)
+    assert listener.source == 'music'
+    feed(listener, loud(5), t)
+    assert listener.source == 'music'
+
+
+def test_same_title_from_another_service_is_the_same_song(tmp_path):
+    from history import History
+    history = History(tmp_path)
+    answers = iter([rec.Track('The Thieves of Libertalia', 'Henry Jackman', album='Uncharted 4'),
+                    rec.Track('The Thieves of Libertalia', 'SCEA', album='Uncharted 4 神秘海域4')])
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: next(answers)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], on_track=history.record)
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=14)
+        listener._identify(b'', elapsed=64)
+    assert listener.track.artist == 'Henry Jackman'
+    assert history.totals() == {'albums': 1, 'plays': 1}
+    assert rec.same_song(rec.Track('Elysian Fields (Remastered 2004)', 'A'), rec.Track('elysian fields', 'B'))
+    assert not rec.same_song(rec.Track('Victory', 'A'), rec.Track('Black Curtains', 'A'))

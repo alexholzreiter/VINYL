@@ -85,7 +85,7 @@ Turntable ─▶ USB audio interface ─▶ DarkIce ─▶ Icecast2 ─┬─▶
 ```
 
 The listener decodes the stream locally and follows the turntable: **music**,
-**paused** (10 s of silence) or **side end** (run-out click every 1.8 s at
+**paused** (25 s of silence) or **side end** (run-out click every 1.8 s at
 33⅓ or 1.33 s at 45 rpm). Only while music plays, shortly after a new song
 starts, does it send a short snippet to a recognition service — and if the
 service reports the song length, the next lookup waits for the end of the song.
