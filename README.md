@@ -51,6 +51,7 @@ All settings are environment variables (see [`.env.example`](.env.example)):
 | `VINYL_STATION` | `VINYL Radio` | Fallback station name (Icecast's `server_name` wins) |
 | `VINYL_HOST` / `VINYL_PORT` | `0.0.0.0` / `8080` | Listen address |
 | `VINYL_DEMO_AUDIO` | – | Path to an MP3 that is looped as a fake live stream, for development without a Pi |
+| `VINYL_SILENCE_DB` | `-48` | Level that counts as the gap between songs; set a few dB above your noise floor |
 | `VINYL_RECOGNITION` | auto | `audd`, `acrcloud`, `demo` or `off`; picked automatically when a key is set |
 
 ## Track recognition

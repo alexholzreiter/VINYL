@@ -153,6 +153,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: inline-flex; align-items: center; gap: 8px;
   margin: -8px 0 20px; font-size: 12px; color: var(--muted);
 }
+.recognition[hidden] { display: none; }
 .recognition::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5b5955; }
 .recognition[data-state="identifying"]::before { background: var(--gold); animation: pulse 1s ease-in-out infinite; }
 .recognition[data-state="listening"]::before { background: var(--ok); }

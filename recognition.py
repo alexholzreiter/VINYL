@@ -343,7 +343,7 @@ class RecognitionService:
         self.loop_file = loop_file
         self.provider = provider
         self.ffmpeg = ffmpeg or shutil.which('ffmpeg')
-        self.detector = detector or LevelDetector()
+        self.detector = detector or LevelDetector(threshold_db=float(os.environ.get('VINYL_SILENCE_DB', -48)))
         self.scheduler = scheduler or Scheduler()
         self.http = requests.Session()
         self.buffer: deque[bytes] = deque(maxlen=round(SNIPPET_SECONDS / FRAME_SECONDS))

@@ -1,0 +1,21 @@
+# systemd unit for the VINYL dashboard.
+# Install (replace USER with your login on the Pi):
+#   sed "s/__USER__/$USER/g" deploy/vinyl.service | sudo tee /etc/systemd/system/vinyl.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now vinyl
+[Unit]
+Description=VINYL turntable dashboard
+After=network-online.target icecast2.service
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=/home/__USER__/vinyl
+EnvironmentFile=-/home/__USER__/vinyl/.env
+ExecStart=/home/__USER__/vinyl/.venv/bin/python app.py
+Restart=on-failure
+RestartSec=5
+# keep the Pi responsive while recognition decodes the stream
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
