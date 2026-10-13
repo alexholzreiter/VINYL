@@ -99,7 +99,7 @@ and a Pi running **DarkIce → Icecast2** (plenty of guides exist for that part;
 VINYL only needs the Icecast mountpoint).
 
 ```bash
-sudo apt install ffmpeg libchromaprint-tools   # listener + optional AcoustID
+sudo apt install ffmpeg libopenblas0 libchromaprint-tools   # listener, song memory (numpy), optional AcoustID
 git clone https://github.com/alexholzreiter/VINYL.git ~/vinyl
 cd ~/vinyl
 python3 -m venv .venv
@@ -130,6 +130,21 @@ moves on when one has no match, no quota left or a bad key.
 
 Covers come from the service, then Deezer, iTunes and MusicBrainz / Cover Art
 Archive — whichever has one first. Shazam has no public API.
+
+**Keeping costs down.** Two things make the paid services the exception:
+
+- **Track list:** after one recognised song, VINYL fetches the record's track
+  list from MusicBrainz (free, preferring the original vinyl pressing) and
+  follows the side song by song. A service is asked again only after a pause,
+  at a new side, or when a song's length doesn't match the list.
+- **Song memory:** every song that is known for sure is fingerprinted and
+  remembered on the Pi. The next time the record is played, VINYL recognises it
+  by itself — free, offline, with the exact position in the song. The memory is
+  always asked first; it costs about 3–4 % CPU on a Pi 3 and needs `numpy`
+  (`VINYL_MEMORY=off` disables it).
+
+A new record typically needs one or two paid requests per side; records you
+have played before need none.
 
 > **Privacy** — nothing leaves your network unless a service is configured,
 > and then only ~12–30 s snippets while music is playing. Saved API keys are
@@ -213,6 +228,8 @@ vendored three.js.
 app.py                     Flask: status API, stream proxy, settings & auth API
 recognition.py             listener: pauses, run-out detection, services, covers
 history.py                 the record collection (SQLite)
+tracklist.py               following a record side by its MusicBrainz track list
+memory.py                  the song memory: audio fingerprints, learning and matching
 settings.py                settings file and admin password
 templates/                 dashboard, settings page, shared settings panel
 static/js/main.js          dashboard wiring: player, status, dialog, fullscreen

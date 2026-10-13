@@ -17,11 +17,14 @@
 - [x] README with screenshots
 - [x] Turn the record over in 3D after a side ends; auto-return turntables
 - [x] Record collection with coverflow, play counts and favourite song
+- [x] Cost: follow the record's track list (MusicBrainz) after one recognised song
+- [x] Cost: song memory — records played before are recognised offline for free
 
 ## Next
 
 - [ ] Verify recognition against real records on the Pi; tune the silence threshold
 - [ ] Measure how often AcoustID matches on real records; drop it if it never does
+- [ ] Song memory: verify track-list songs with it, and tune its thresholds on real records
 - [ ] HTTPS (e.g. Caddy with a local CA) so system notifications work on phones
 - [ ] Animate a record change in 3D when a new album is recognised
 - [ ] Camera tour: cut to the next shot on a beat (level peaks)
