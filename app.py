@@ -12,7 +12,8 @@ import requests
 from flask import Flask, Response, abort, jsonify, render_template, request, session, stream_with_context
 
 from history import History
-from recognition import TurntableListener, build_providers
+from recognition import USER_AGENT, TurntableListener, build_providers
+from tracklist import fetch_plan
 from settings import SettingsStore, default_path
 
 ICECAST_URL = os.environ.get('VINYL_ICECAST_URL', 'http://127.0.0.1:8000').rstrip('/')
@@ -49,7 +50,8 @@ listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(D
                              providers=build_providers(store), on_request=store.count_request,
                              state_dir=default_path().parent, auto_return=bool(store.get('auto_return')),
                              side_end_seconds=float(store.get('side_end_seconds')),
-                             on_track=collection.record)
+                             on_track=collection.record,
+                             plan_fetcher=lambda t: fetch_plan(t.artist, t.title, t.album, requests.Session(), USER_AGENT))
 _listener_started = False
 
 

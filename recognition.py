@@ -69,6 +69,11 @@ class Track:
 _BRACKETS = re.compile(r'\s*[\(\[][^)\]]*[\)\]]')
 
 
+def norm_title(text: str | None) -> str:
+    from tracklist import norm
+    return norm(text)
+
+
 def same_song(a: 'Track', b: 'Track') -> bool:
     """Services disagree on artists ("Henry Jackman" vs "SCEA") and editions
     ("(Remastered)"); the title is what identifies a song on the record."""
@@ -638,8 +643,17 @@ class TurntableListener:
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
                  on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
                  auto_return: bool = False, min_side_seconds: float = 240, on_track=None,
-                 side_end_seconds: float = 120):
+                 side_end_seconds: float = 120, plan_fetcher=None):
         self.stream_url = source
+        # Following the record's track list (tracklist.py): after one recognised song the
+        # rest of the side is known, so the paid services are only asked again when
+        # something doesn't add up (new side, length mismatch, unknown record).
+        self.plan_fetcher = plan_fetcher
+        self.plan = None
+        self.plan_index: int | None = None
+        self.plan_start: float | None = None
+        self.plan_confirmed = False
+        self._plan_tried: set[str] = set()
         self.on_track = on_track     # called with (track, cover) for every newly recognised song
         # Turntables with auto-return lift the arm at the end of a side, so there is no
         # run-out click; a long enough stretch of music followed by a pause means "side over".
@@ -839,6 +853,9 @@ class TurntableListener:
         elif self.detector.loud >= self.detector.confirm_frames:
             self.quiet_levels.clear()
 
+        if event == 'track_start' and self._plan_active():
+            if self._plan_gap(now):
+                event = None          # a quiet moment inside the song, not a new song
         if event == 'track_start':
             self.runout.reset()
             self.track_started_at = now
@@ -852,11 +869,13 @@ class TurntableListener:
                          self.track.title)
             else:
                 self.scheduler.stopped()
+                self.plan_confirmed = False
                 self._change(source='paused')
         elif (self.source == 'music' and self.detector.quiet >= self.detector.pause_frames
               and not self._song_still_running(now)):
             # still silent after the recognised song's expected end: now it is a pause
             self.scheduler.stopped()
+            self.plan_confirmed = False
             self._change(source='paused')
         elif (self.source == 'paused' and self.auto_return and self.music_seconds >= self.min_side_seconds
               and self.detector.quiet >= self.side_end_frames):
@@ -879,13 +898,95 @@ class TurntableListener:
             self._frames = 0
             self._runout_hits = 0
 
-        # Never ask a service during a pause or between songs.
+        # Songs that run into each other: move on when the listed length is over.
+        if self._plan_active() and not self.detector.silent:
+            length = self.plan.tracks[self.plan_index].length
+            if length and now > self.plan_start + length + 4:
+                self._plan_advance(self.plan_start + length, now)
+
+        # Never ask a service during a pause or between songs, nor while the track list knows the song.
         if (self.source == 'music' and not self.detector.silent and not self.identifying
+                and not self._plan_active()
                 and self.chain.ready() and self.scheduler.should_request(now)):
             self.scheduler.requested(now)
             elapsed = now - self.track_started_at if self.track_started_at else None
             self.identifying = True
             threading.Thread(target=self._identify, args=(b''.join(self.buffer), elapsed, now), daemon=True).start()
+
+    # ── following the track list ─────────────────────────────────────────────
+    def _plan_active(self) -> bool:
+        return bool(self.plan and self.plan_confirmed and self.plan_index is not None and self.source == 'music')
+
+    def _plan_gap(self, now: float) -> bool:
+        """A gap was heard while following the track list. True if it is to be ignored."""
+        length = self.plan.tracks[self.plan_index].length
+        elapsed = now - self.plan_start
+        if length and elapsed < length - 20:
+            if elapsed < 25:
+                self.plan_start = now - 2       # the song actually began here: resync
+            self.track_heard_at = now           # still the same song
+            return True
+        if length and elapsed > length + 20:
+            # the record is not what the list says (other pressing, other record): ask a service
+            log.info('Track list out of step (%.0f s instead of %.0f s): asking a service again', elapsed, length)
+            self.plan_confirmed = False
+            return False
+        self._plan_advance(now - 2, now)
+        return True                             # handled: no paid request for this song
+
+    def _plan_advance(self, start: float, now: float):
+        nxt = self.plan.next_on_side(self.plan_index)
+        if nxt is None:
+            # music goes on past the last song of the side: not what the list expects
+            self.plan_confirmed = False
+            self.scheduler.track_started(now, self.chain.snippet_seconds)
+            return
+        entry = self.plan.tracks[nxt]
+        base = self.track
+        track = Track(title=entry.title, artist=base.artist if base else self.plan.artist,
+                      album=base.album if base else self.plan.album,
+                      year=(base.year if base else None) or self.plan.year,
+                      duration=entry.length, offset=0.0, provider='Titelliste')
+        with self.lock:
+            self.plan_index, self.plan_start = nxt, start
+            self.track = track
+            self.track_heard_at = start
+            self.track_started_at = start
+            self.track_ends_at = start + entry.length if entry.length else None
+            cover = self.cover
+        self.scheduler.stopped()
+        self._persist()
+        log.info('Now playing: %s – %s (track list, side %s)', track.artist, track.title, entry.side)
+        if self.on_track:
+            try:
+                self.on_track(track, cover)
+            except Exception as err:
+                log.warning('Could not add the song to the collection: %s', err)
+
+    def _follow(self, track: 'Track', start: float):
+        """A service recognised `track`, which began at `start`: sync or load the track list."""
+        if not self.plan_fetcher or not track.album:
+            return
+        if self.plan and norm_title(self.plan.album) == norm_title(track.album):
+            index = self.plan.locate(track.title)
+            if index is not None:
+                self.plan_index, self.plan_start, self.plan_confirmed = index, start, True
+                return
+        key = f'{track.artist}\u0000{track.album}'.casefold()
+        if key in self._plan_tried:
+            return
+        self._plan_tried.add(key)
+
+        def load():
+            plan = self.plan_fetcher(track)
+            if not plan:
+                return
+            index = plan.locate(track.title)
+            if index is None:
+                return
+            with self.lock:
+                self.plan, self.plan_index, self.plan_start, self.plan_confirmed = plan, index, start, True
+        threading.Thread(target=load, name='vinyl-tracklist', daemon=True).start()
 
     def is_current(self, now: float | None = None) -> bool:
         """Is the recognised track still the one playing?"""
@@ -897,6 +998,11 @@ class TurntableListener:
         if self.track_ends_at and now > self.track_ends_at + 20:
             return False          # the song must have ended (songs run into each other on some records)
         return True
+
+    @staticmethod
+    def _song_start(track: 'Track', heard_at: float, elapsed: float | None) -> float:
+        offset = track.offset if track.offset is not None else elapsed
+        return heard_at - (offset or 0)
 
     def _mark_heard(self, track: Track, heard_at: float | None):
         self.track_heard_at = heard_at
@@ -926,12 +1032,14 @@ class TurntableListener:
                 self.track.duration, self.track.offset = track.duration, track.offset
                 self.error, self.identifying = None, False
                 self._mark_heard(track, heard_at)
+            self._follow(self.track, self._song_start(track, heard_at, elapsed))
         else:
             cover = DemoProvider.cover if track.provider == 'Demo' else find_cover(track, self.http)
             with self.lock:
                 self.track, self.cover, self.error, self.identifying = track, cover, None, False
                 self._mark_heard(track, heard_at)
             self._persist()
+            self._follow(track, self._song_start(track, heard_at, elapsed))
             log.info('Now playing: %s – %s (%s)', track.artist, track.title, track.provider)
             if self.on_track:
                 try:
