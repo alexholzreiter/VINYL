@@ -193,6 +193,39 @@ def test_random_crackle_is_not_runout():
     assert d.detect() is None
 
 
+def pops_at(times, seconds=9.5):
+    frames_ = pcm_frames(seconds)
+    data = bytearray(b''.join(frames_))
+    for t in times:
+        i = int(t * rec.SAMPLE_RATE) * 2
+        data[i:i + 16] = array('h', [12000, -12000] * 4).tobytes()
+    step = rec.FRAME_SAMPLES * 2
+    return [bytes(data[i:i + step]) for i in range(0, len(data), step)]
+
+
+def test_two_pops_one_revolution_apart_are_not_runout():
+    # pattern measured on a real Pi with the stylus up: a few loud, irregular pops
+    d = rec.RunoutDetector()
+    for f in pops_at([0.5, 2.3, 5.1, 7.9, 8.37]):
+        d.feed(f)
+    assert d.detect() is None
+
+
+def test_runout_tolerates_one_extra_pop():
+    d = rec.RunoutDetector()
+    for f in pops_at([0.4, 2.2, 4.0, 5.1, 5.8, 7.6, 9.4]):
+        d.feed(f)
+    assert d.detect() == 33
+
+
+def test_drum_beats_in_a_quiet_passage_are_not_runout():
+    # 133 bpm: every fourth beat is 1.8 s later, but beats in between break the rhythm
+    d = rec.RunoutDetector()
+    for f in pcm_frames(10, clicks_every=60 / 133.33):
+        d.feed(f)
+    assert d.detect() is None
+
+
 def test_runout_needs_a_full_window():
     d = rec.RunoutDetector()
     for f in pcm_frames(5, clicks_every=1.8):

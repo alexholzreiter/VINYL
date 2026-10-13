@@ -144,15 +144,18 @@ class LevelDetector:
 class RunoutDetector:
     """Spots the locked run-out groove: a click repeating once per revolution.
 
-    Keeps a 10 ms peak envelope of the last 9 s (five revolutions) and looks for strong
-    autocorrelation at one revolution (1.8 s at 33⅓, 1.33 s at 45 rpm, ±5 %).
+    Keeps a 10 ms peak envelope of the last 9 s (five revolutions at 33⅓) and
+    looks for clicks that repeat after exactly one revolution (1.8 s at 33⅓,
+    1.33 s at 45 rpm, ±5 %). Random crackle and the odd pair of pops that
+    happen to be 1.8 s apart don't qualify.
     """
     STEP = 0.01
     WINDOWS = {33: (1.71, 1.89), 45: (1.27, 1.40)}
 
-    def __init__(self, seconds: float = 9, min_score: float = 0.45):
+    def __init__(self, seconds: float = 9, min_clicks: int = 4, min_share: float = 0.6):
         self.envelope: deque[int] = deque(maxlen=round(seconds / self.STEP))
-        self.min_score = min_score
+        self.min_clicks = min_clicks      # at least this many clicks in a row, one revolution apart
+        self.min_share = min_share        # and most clicks in the window must fit that rhythm
 
     def reset(self):
         self.envelope.clear()
@@ -166,24 +169,27 @@ class RunoutDetector:
 
     def detect(self) -> int | None:
         env = list(self.envelope)
-        if len(env) < self.envelope.maxlen:
+        n = len(env)
+        if n < self.envelope.maxlen:
             return None
         floor = median(env) or 1
-        spikes = [max(0.0, v - 3 * floor) for v in env]
-        if sum(1 for v in spikes if v > 0) < 4:
+        loud = [v > 3 * floor for v in env]
+        # one event per click, even if it spans two 10 ms bins
+        events = [i for i in range(n) if loud[i] and (i == 0 or not loud[i - 1])]
+        if len(events) < self.min_clicks:
             return None
-        energy = sum(v * v for v in spikes)
-        # widen each spike by ±1 bin to allow jitter between revolutions
-        n = len(spikes)
-        wide = [max(spikes[max(0, i - 1):i + 2]) for i in range(n)]
-        hits = [i for i, v in enumerate(spikes) if v > 0]     # sparse: clicks are rare
-        best_rpm, best = None, 0.0
+        # In a run-out groove the *next* click comes one revolution later, with
+        # nothing in between. Drum beats also repeat after 1.8 s, but there are
+        # always other beats in between, so their consecutive gaps are shorter.
+        gaps = [b - a for a, b in zip(events, events[1:])]
+        best_rpm, best = None, 0
         for rpm, (lo, hi) in self.WINDOWS.items():
-            for lag in range(round(lo / self.STEP), round(hi / self.STEP) + 1):
-                score = sum(spikes[i] * wide[i + lag] for i in hits if i + lag < n) / energy
-                if score > best:
-                    best_rpm, best = rpm, score
-        return best_rpm if best >= self.min_score else None
+            fitting = sorted(g for g in gaps if lo / self.STEP - 1 <= g <= hi / self.STEP + 1)
+            # the revolutions must agree with each other (turntable speed is stable)
+            steady = max((sum(1 for g in fitting if abs(g - ref) <= 2) for ref in fitting), default=0)
+            if steady > best and steady >= self.min_clicks - 1 and steady >= self.min_share * len(gaps):
+                best_rpm, best = rpm, steady
+        return best_rpm
 
 
 # ── providers ────────────────────────────────────────────────────────────────
