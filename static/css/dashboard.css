@@ -79,9 +79,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ── layout ───────────────────────────────────────────────────────────────── */
 
 .page { max-width: 1480px; margin: 0 auto; padding: 0 var(--gutter) 32px; }
-.hero { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: 18px; }
-.side { display: grid; gap: 18px; align-content: start; }
-.grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 18px; margin-top: 18px; align-items: start; }
+.hero { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: 18px; }
+/* the side column stretches to the stage's height; the meters take whatever is left */
+.side { display: flex; flex-direction: column; gap: 18px; }
+.meters-card { flex: 1; display: flex; flex-direction: column; }
+.meters-card .meters { flex: 1; align-content: center; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: 18px; margin-top: 18px; align-items: start; }
 
 .card {
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
@@ -96,7 +99,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .stage {
   position: relative;
-  min-height: 620px;
+  min-height: 540px;
   border-radius: calc(var(--radius) + 4px);
   overflow: hidden;
   background:
@@ -329,6 +332,11 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 .cf-tracks span { position: relative; z-index: 1; }
 .cf-track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .cf-track-plays { color: var(--gold); font-variant-numeric: tabular-nums; flex: none; }
+.cf-remove {
+  margin-top: 4px; padding: 4px 12px; font-size: 10px; letter-spacing: .12em;
+  color: var(--muted); border-color: var(--line);
+}
+.cf-remove:hover { color: #f2c0ae; border-color: rgba(229, 83, 61, .5); }
 .cf-empty { margin: 8px 0 4px; color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 46ch; }
 
 /* ── status card (stream, listeners, system in one) ───────────────────────── */
@@ -372,7 +380,7 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 
 @media (max-width: 1100px) {
   .hero { grid-template-columns: 1fr; }
-  .side { grid-template-columns: 1fr 1fr; }
+  .side { display: grid; grid-template-columns: 1fr 1fr; }
   .stage { min-height: 520px; }
 }
 @media (max-width: 1100px) {

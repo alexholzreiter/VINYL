@@ -26,7 +26,11 @@ function placeholder(album) {
   return sleeve;
 }
 
-export function createCollection(root) {
+/**
+ * root: the collection card. onNeedsLogin: called when removing needs the admin
+ * login (opens the settings dialog).
+ */
+export function createCollection(root, { onNeedsLogin } = {}) {
   const track = root.querySelector('#cf-track');
   const flow = root.querySelector('#coverflow');
   const details = root.querySelector('#cf-details');
@@ -80,6 +84,24 @@ export function createCollection(root) {
       list.append(li);
     });
     details.append(list);
+
+    const remove = el('button', 'ghost-button cf-remove', 'Aus Sammlung entfernen');
+    remove.type = 'button';
+    remove.title = 'Zum Beispiel bei einer falsch erkannten Platte';
+    remove.addEventListener('click', () => removeAlbum(album));
+    details.append(remove);
+  }
+
+  async function removeAlbum(album) {
+    if (!confirm(`„${album.title}“ von ${album.artist} aus der Sammlung entfernen?\nAlle ${album.plays} gezählten Wiedergaben werden gelöscht.`)) return;
+    const r = await fetch(`api/collection/${album.id}`, { method: 'DELETE', headers: { 'X-Vinyl': '1' }, credentials: 'same-origin' });
+    if (r.status === 401) {
+      alert('Zum Entfernen bitte in den Einstellungen anmelden.');
+      onNeedsLogin?.();
+      return;
+    }
+    if (!r.ok && r.status !== 404) return alert(`Entfernen fehlgeschlagen (${r.status}).`);
+    await refresh();
   }
 
   function go(to) {

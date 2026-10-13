@@ -94,7 +94,9 @@ async function showCover(url) {
   turntable?.setLabel(label);
 }
 
-const collection = createCollection(document.querySelector('.collection'));
+const collection = createCollection(document.querySelector('.collection'), {
+  onNeedsLogin: () => $('#open-settings').click(),
+});
 let lastRecognised = null;
 
 startStatusPolling({

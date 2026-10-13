@@ -5,7 +5,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 const SWING = 48 * Math.PI / 180;            // needle half-angle
 const MARKS = [-20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3];
 const LABELLED = new Set([-20, -10, -7, -5, -3, 0, 1, 2, 3]);
-const PIVOT = [150, 222], SCALE_R = 150;
+const W = 300, H = 204;                      // classic studio meter proportions
+const PIVOT = [150, 238], SCALE_R = 158;
 const REFERENCE_DBFS = -18;                  // 0 VU ≙ −18 dBFS, the usual broadcast alignment
 
 /** The VU scale is linear in voltage, so dB marks bunch up toward the right. */
@@ -31,7 +32,7 @@ function drawFace(svg, channel) {
   el('stop', { offset: '0', 'stop-color': '#fff6dc' }, grad);
   el('stop', { offset: '.6', 'stop-color': '#f0d9a6' }, grad);
   el('stop', { offset: '1', 'stop-color': '#c99a5c' }, grad);
-  el('rect', { x: 0, y: 0, width: 300, height: 180, fill: `url(#vu-face-${channel})` }, svg);
+  el('rect', { x: 0, y: 0, width: W, height: H, fill: `url(#vu-face-${channel})` }, svg);
 
   // scale line, with a heavier red band above 0 VU
   el('path', { d: arc(0, position(0), r), stroke: '#3b2a1c', 'stroke-width': 1.4, fill: 'none' }, svg);
@@ -54,20 +55,20 @@ function drawFace(svg, channel) {
     const [tx, ty] = point(p, r - 18);
     el('text', { x: tx, y: ty, class: 'vu-pct' }, svg).textContent = pct;
   }
-  el('text', { x: 20, y: 40, class: 'vu-minus' }, svg).textContent = '−';
-  el('text', { x: 280, y: 40, class: 'vu-plus' }, svg).textContent = '+';
-  el('text', { x: 150, y: 128, class: 'vu-word' }, svg).textContent = 'VU';
-  el('text', { x: 286, y: 166, class: 'vu-ch' }, svg).textContent = channel;
+  el('text', { x: 20, y: 44, class: 'vu-minus' }, svg).textContent = '−';
+  el('text', { x: 280, y: 44, class: 'vu-plus' }, svg).textContent = '+';
+  el('text', { x: 150, y: 152, class: 'vu-word' }, svg).textContent = 'VU';
+  el('text', { x: 286, y: H - 8, class: 'vu-ch' }, svg).textContent = channel;
 
   const needle = el('g', { class: 'vu-needle' }, svg);
   el('line', { x1: cx, y1: cy, x2: cx, y2: cy - r - 8, stroke: '#1d1712', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, needle);
   // needle cover: the dark housing at the bottom edge hides the pivot
-  el('path', { d: 'M0 180 L0 166 Q150 140 300 166 L300 180 Z', fill: '#26211c' }, svg);
+  el('path', { d: `M0 ${H} L0 ${H - 16} Q150 ${H - 42} 300 ${H - 16} L300 ${H} Z`, fill: '#26211c' }, svg);
   return needle;
 }
 
 export function createVuMeter(container, channel) {
-  const svg = el('svg', { viewBox: '0 0 300 180', role: 'img', 'aria-label': `VU-Meter ${channel}` }, container);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `VU-Meter ${channel}` }, container);
   const needle = drawFace(svg, channel);
   const led = document.createElement('i');
   led.className = 'vu-peak';

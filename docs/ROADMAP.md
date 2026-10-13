@@ -15,6 +15,8 @@
 - [x] Camera tour with widescreen bars and song caption; fullscreen stage
 - [x] Covers via Deezer / iTunes / MusicBrainz fallback; last track survives restarts
 - [x] README with screenshots
+- [x] Turn the record over in 3D after a side ends; auto-return turntables
+- [x] Record collection with coverflow, play counts and favourite song
 
 ## Next
 
@@ -22,7 +24,6 @@
 - [ ] Measure how often AcoustID matches on real records; drop it if it never does
 - [ ] HTTPS (e.g. Caddy with a local CA) so system notifications work on phones
 - [ ] Animate a record change in 3D when a new album is recognised
-- [ ] Recently played list
 - [ ] Camera tour: cut to the next shot on a beat (level peaks)
 - [ ] More detailed cartridge model for the stylus close-up
 - [ ] Optional vinyl crackle layer
