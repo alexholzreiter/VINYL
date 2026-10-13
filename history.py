@@ -310,6 +310,23 @@ class History:
         except sqlite3.OperationalError:
             pass   # memory not enabled: no tables
 
+    def remove_track(self, track_id: int) -> bool:
+        """Delete one song with its plays (and what the song memory learned of it);
+        a record left without songs goes too."""
+        with self.lock, self.db:
+            row = self.db.execute('SELECT album_id FROM tracks WHERE id = ?', (track_id,)).fetchone()
+            if not row:
+                return False
+            self.db.execute('DELETE FROM tracks WHERE id = ?', (track_id,))   # plays, fingerprints: cascade
+            album_id = row['album_id']
+            empty = not self.db.execute('SELECT 1 FROM tracks WHERE album_id = ?', (album_id,)).fetchone()
+            if not empty:
+                self.db.execute('UPDATE albums SET last_played = COALESCE((SELECT MAX(last_played) FROM tracks '
+                                'WHERE album_id = ?), last_played) WHERE id = ?', (album_id, album_id))
+        if empty:
+            self.remove(album_id)
+        return True
+
     def remove(self, album_id: int) -> bool:
         with self.lock, self.db:
             deleted = self.db.execute('DELETE FROM albums WHERE id = ?', (album_id,)).rowcount

@@ -321,6 +321,11 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 .cf-memory { margin: 0; font-size: 13px; color: var(--ok); display: inline-flex; align-items: center; gap: 6px; }
 .cf-brain { display: inline-flex; color: var(--ok); vertical-align: -3px; margin-right: 5px; }
 .cf-brain .brain { width: 14px; height: 14px; }
+.cf-drop {
+  flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.cf-drop:hover { color: #ffb4a6; border-color: rgba(229, 83, 61, .55); background: rgba(229, 83, 61, .1); }
 .cf-input {
   min-width: 0; flex: 1; padding: 6px 10px; border-radius: 6px; font: inherit; font-size: 13px;
   color: var(--text); background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong);

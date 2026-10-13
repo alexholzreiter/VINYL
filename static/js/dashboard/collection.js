@@ -181,7 +181,21 @@ export function createCollection(root, { onNeedsLogin } = {}) {
         if (await send(`api/collection/tracks/${song.id}/move`, { album: target.id })) await refresh(stay);
         else select.value = album.id;
       });
-      row.append(select);
+      const drop = el('button', 'cf-drop', '×');
+      drop.type = 'button';
+      drop.title = 'Song löschen';
+      drop.setAttribute('aria-label', `„${song.title}“ löschen`);
+      drop.addEventListener('click', async () => {
+        const last = album.tracks.length === 1;
+        if (!confirm(`„${song.title}“ aus der Sammlung löschen?\n${times(song.plays)} gezählte Wiedergabe${song.plays === 1 ? '' : 'n'}`
+          + `${song.remembered ? ' und das Gelernte im Gedächtnis' : ''} gehen verloren.`
+          + `${last ? `\nEs ist der letzte Song – die Platte „${album.title}“ verschwindet damit.` : ''}`)) return;
+        if (await send(`api/collection/tracks/${song.id}`, null, 'DELETE')) {
+          if (last) editing = null;
+          await refresh(last ? undefined : album.id);
+        }
+      });
+      row.append(select, drop);
       panel.append(row);
     }
     return panel;

@@ -224,3 +224,29 @@ def test_edit_album_and_choose_a_cover_via_api(tmp_path, monkeypatch):
     assert vinyl.collection.cover(a) == (b'f60', 'image/jpeg')
     [album] = vinyl.collection.albums()
     assert (album['title'], album['year']) == ('Falco 60', '2017')
+
+
+def test_delete_a_single_song(tmp_path, monkeypatch):
+    monkeypatch.setattr(vinyl, 'collection', History(tmp_path))
+    monkeypatch.setattr(vinyl, 'store', SettingsStore(tmp_path / 's.json', env={}))
+    monkeypatch.setattr(vinyl, '_listener_started', True)
+    vinyl.app.secret_key = vinyl.store.secret_key()
+    client = vinyl.app.test_client()
+    h = {'X-Vinyl': '1'}
+    import memory as mem
+    memory = mem.SongMemory(vinyl.collection)
+    a = vinyl.collection.record(song('Keep', album='Falco 60'), cover=(b'c', 'image/jpeg'))
+    vinyl.collection.record(song('Wrong', album='Falco 60'))
+    wrong = vinyl.collection.track_id(song('Wrong', album='Falco 60'))
+    assert memory.learn(wrong, [(i, i) for i in range(300)], 200)
+    assert client.delete(f'/api/collection/tracks/{wrong}', headers=h).status_code == 401
+    client.post('/api/auth/setup', json={'password': 'plattenteller'}, headers=h)
+    assert client.delete(f'/api/collection/tracks/{wrong}', headers=h).status_code == 204
+    [album] = vinyl.collection.albums()
+    assert [t['title'] for t in album['tracks']] == ['Keep'] and vinyl.collection.totals()['plays'] == 1
+    assert memory.stats() == {'songs': 0, 'fingerprints': 0}      # forgotten too
+    assert client.delete(f'/api/collection/tracks/{wrong}', headers=h).status_code == 404
+    # the last song takes the record with it
+    keep = album['tracks'][0]['id']
+    assert client.delete(f'/api/collection/tracks/{keep}', headers=h).status_code == 204
+    assert vinyl.collection.albums() == [] and vinyl.collection.cover(a) is None

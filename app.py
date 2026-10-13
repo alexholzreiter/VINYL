@@ -311,6 +311,12 @@ def choose_cover(album_id: int):
     return '', 204
 
 
+@app.delete('/api/collection/tracks/<int:track_id>')
+def delete_track(track_id: int):
+    require_admin()
+    return ('', 204) if collection.remove_track(track_id) else abort(404)
+
+
 @app.delete('/api/collection/<int:album_id>')
 def delete_from_collection(album_id: int):
     require_admin()
