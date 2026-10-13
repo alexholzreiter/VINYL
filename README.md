@@ -147,6 +147,33 @@ arm by itself at the end of a side, switch on **"Endabschaltung"**: a long
 silence after at least four minutes of music then counts as the end of the
 side even without a run-out click.
 
+### Input too quiet?
+
+Peaks should land around −6…−3 dBFS. Many USB audio interfaces have no capture
+gain control, so the best fix is more gain on the phono preamp. Otherwise ALSA
+can add gain in software before DarkIce (it raises music and noise alike, so
+it makes the stream louder, not cleaner). `/etc/asound.conf`:
+
+```
+pcm.vinyl_boost {
+    type softvol
+    slave.pcm "plughw:CARD=CODEC,DEV=0"     # your interface, see: arecord -l
+    control { name "VINYL Boost Capture Volume"; card CODEC }
+    min_dB -10.0
+    max_dB 8.0
+    resolution 181
+}
+```
+
+Then set `device = vinyl_boost` in `/etc/darkice.cfg`, choose the gain and keep it:
+
+```bash
+sudo amixer -c CODEC cset name="VINYL Boost Capture Volume" 150   # 150 = +5 dB (0.1 dB per step from −10 dB)
+sudo alsactl store && sudo systemctl restart darkice
+```
+
+Raise VINYL's silence threshold by the same amount in the settings.
+
 ## Configuration
 
 Everything important is in the settings dialog. Environment variables (see
