@@ -186,6 +186,14 @@ export function initSettings({ isActive = () => true } = {}) {
     if (!draft) resetDraft();
     renderProviders();
     renderSilence();
+    const memoryStats = $('#memory-stats');
+    memoryStats.hidden = !state.memory;
+    if (state.memory) {
+      const n = state.memory.songs;
+      memoryStats.textContent = n
+        ? `Gedächtnis: ${n} ${n === 1 ? 'Song' : 'Songs'} gelernt. Es wird immer zuerst gefragt, kostenlos und ohne Internet.`
+        : 'Gedächtnis: noch leer. Jeder sicher erkannte Song wird gelernt und beim nächsten Mal kostenlos wiedererkannt.';
+    }
     $('#station').value = draft.station ?? '';
     $('#auto_return').checked = draft.auto_return;
     $('#side_end_seconds').value = String(draft.side_end_seconds);

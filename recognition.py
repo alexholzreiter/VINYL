@@ -438,11 +438,35 @@ class DemoProvider(Provider):
                      year='1977', duration=240, provider='Demo')
 
 
-def build_providers(store, env=os.environ) -> list[Provider]:
-    """Enabled, fully configured providers in the order chosen in the settings."""
+class MemoryProvider(Provider):
+    """VINYL's own memory of songs it has heard before (memory.py): free and offline."""
+    name, label = 'memory', 'Gedächtnis'
+    free = True
+
+    def __init__(self, memory):
+        self.memory = memory
+
+    def identify(self, wav: bytes) -> Track | None:
+        from memory import hashes, pcm_from_wav, RATE
+        pcm = pcm_from_wav(wav)
+        found = self.memory.match(hashes(pcm), query_seconds=len(pcm) / RATE)
+        if not found:
+            return None
+        track_id, position, score = found
+        info = self.memory.describe(track_id)
+        if not info:
+            return None
+        log.info('Memory: %s – %s at %.0f s (score %d)', info['artist'], info['title'], position, score)
+        return Track(title=info['title'], artist=info['artist'], album=info['album'], year=info['year'],
+                     duration=info['length'], offset=position, provider='Gedächtnis')
+
+
+def build_providers(store, env=os.environ, memory=None) -> list[Provider]:
+    """Enabled, fully configured providers in the order chosen in the settings;
+    the song memory always comes first because it is free."""
     if env.get('VINYL_RECOGNITION', '').strip().lower() == 'demo':
         return [DemoProvider()]
-    built = []
+    built = [MemoryProvider(memory)] if memory is not None else []
     for entry in store.providers():
         if not entry['enabled']:
             continue
@@ -482,7 +506,7 @@ class ProviderChain:
         failures = 0
         for provider in self.ready():
             snippet = pcm[-provider.snippet_seconds * SAMPLE_RATE * 2:]
-            if self.on_request:
+            if self.on_request and not getattr(provider, 'free', False):
                 self.on_request(provider.name)
             try:
                 track = provider.identify(wav_bytes(snippet))
@@ -643,8 +667,19 @@ class TurntableListener:
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
                  on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
                  auto_return: bool = False, min_side_seconds: float = 240, on_track=None,
-                 side_end_seconds: float = 120, plan_fetcher=None):
+                 side_end_seconds: float = 120, plan_fetcher=None, memory=None, cover_lookup=None):
         self.stream_url = source
+        # The song memory (memory.py) learns every song that is known for sure and
+        # recognises it by itself the next time; cover_lookup finds covers in the collection.
+        self.memory = memory
+        self.cover_lookup = cover_lookup
+        if memory is not None:
+            from memory import SegmentRecorder
+            self.recorder = SegmentRecorder()
+        else:
+            self.recorder = None
+        self._song_origin: float | None = None      # monotonic time the current song began
+        self._segment_start: float | None = None
         # Following the record's track list (tracklist.py): after one recognised song the
         # rest of the side is known, so the paid services are only asked again when
         # something doesn't add up (new side, length mismatch, unknown record).
@@ -842,6 +877,8 @@ class TurntableListener:
     def on_frame(self, pcm: bytes, now: float):
         level = rms_dbfs(pcm)
         self.buffer.append(pcm)
+        if self.recorder:
+            self.recorder.feed(pcm)
         with self.lock:
             self.levels.append(level)
         event = self.detector.feed(level)
@@ -857,6 +894,8 @@ class TurntableListener:
             if self._plan_gap(now):
                 event = None          # a quiet moment inside the song, not a new song
         if event == 'track_start':
+            # the song began when the music came back, which the detector confirms 2 s later
+            self._song_boundary(now, now - self.detector.confirm_frames * FRAME_SECONDS)
             self.runout.reset()
             self.track_started_at = now
             self.scheduler.track_started(now, self.chain.snippet_seconds)
@@ -870,12 +909,14 @@ class TurntableListener:
             else:
                 self.scheduler.stopped()
                 self.plan_confirmed = False
+                self._song_boundary(now, None)
                 self._change(source='paused')
         elif (self.source == 'music' and self.detector.quiet >= self.detector.pause_frames
               and not self._song_still_running(now)):
             # still silent after the recognised song's expected end: now it is a pause
             self.scheduler.stopped()
             self.plan_confirmed = False
+            self._song_boundary(now, None)
             self._change(source='paused')
         elif (self.source == 'paused' and self.auto_return and self.music_seconds >= self.min_side_seconds
               and self.detector.quiet >= self.side_end_frames):
@@ -902,7 +943,7 @@ class TurntableListener:
         if self._plan_active() and not self.detector.silent:
             length = self.plan.tracks[self.plan_index].length
             if length and now > self.plan_start + length + 4:
-                self._plan_advance(self.plan_start + length, now)
+                self._plan_advance(self.plan_start + length, now, validated=False)
 
         # Never ask a service during a pause or between songs, nor while the track list knows the song.
         if (self.source == 'music' and not self.detector.silent and not self.identifying
@@ -931,10 +972,12 @@ class TurntableListener:
             log.info('Track list out of step (%.0f s instead of %.0f s): asking a service again', elapsed, length)
             self.plan_confirmed = False
             return False
-        self._plan_advance(now - 2, now)
+        self._plan_advance(now - 2, now, validated=True)
         return True                             # handled: no paid request for this song
 
-    def _plan_advance(self, start: float, now: float):
+    def _plan_advance(self, start: float, now: float, validated: bool = False):
+        """validated: the previous song ended with a gap where the list said it would."""
+        self._song_boundary(now, start, validated)
         nxt = self.plan.next_on_side(self.plan_index)
         if nxt is None:
             # music goes on past the last song of the side: not what the list expects
@@ -949,6 +992,7 @@ class TurntableListener:
                       duration=entry.length, offset=0.0, provider='Titelliste')
         with self.lock:
             self.plan_index, self.plan_start = nxt, start
+            self._song_origin = start
             self.track = track
             self.track_heard_at = start
             self.track_started_at = start
@@ -962,6 +1006,37 @@ class TurntableListener:
                 self.on_track(track, cover)
             except Exception as err:
                 log.warning('Could not add the song to the collection: %s', err)
+
+    # ── song memory: learning ─────────────────────────────────────────────────
+    def _song_boundary(self, now: float, start: float | None, validated: bool = False):
+        """A song ended (and maybe another began at `start`): let the memory learn the
+        one that ended if it is known for sure, then record the next one."""
+        if not self.recorder:
+            return
+        self._learn(now, validated)
+        self.recorder.start(seconds_ago=max(0.0, now - start) if start else 0.0)
+        self._segment_start = start if start else now
+
+    def _learn(self, now: float, validated: bool):
+        track, origin = self.track, self._song_origin
+        if origin is not None and self._segment_start is not None and abs(origin - self._segment_start) < 5:
+            # the end of the gap we heard is a more precise song start than a service's offset
+            origin = self._segment_start
+        prints = self.recorder.take(None if origin is None else self.recorder.frame_at(max(0.0, now - origin)))
+        if not (self.memory and track and prints and origin is not None):
+            return
+        # only songs that are known for sure: no guesses from the experimental AcoustID,
+        # track-list songs only if their length matched, nothing the memory itself named
+        if track.provider in ('AcoustID', 'Gedächtnis', 'Demo') or (track.provider == 'Titelliste' and not validated):
+            return
+        if self.track_heard_at is None or self._segment_start is None or self.track_heard_at < self._segment_start - 1:
+            return      # the recognised song isn't the one that just ended
+        track_id = self.memory.history.track_id(track)
+        if track_id is None:
+            return
+        length = track.duration or (now - origin)
+        if self.memory.learn(track_id, prints, length):
+            log.info('Memory learned %s – %s (%d prints)', track.artist, track.title, len(prints))
 
     def _follow(self, track: 'Track', start: float):
         """A service recognised `track`, which began at `start`: sync or load the track list."""
@@ -1032,14 +1107,20 @@ class TurntableListener:
                 self.track.duration, self.track.offset = track.duration, track.offset
                 self.error, self.identifying = None, False
                 self._mark_heard(track, heard_at)
-            self._follow(self.track, self._song_start(track, heard_at, elapsed))
+            self._song_origin = self._song_start(track, heard_at, elapsed)
+            self._follow(self.track, self._song_origin)
         else:
-            cover = DemoProvider.cover if track.provider == 'Demo' else find_cover(track, self.http)
+            if track.provider == 'Demo':
+                cover = DemoProvider.cover
+            else:
+                # the collection already has the cover of a record played before
+                cover = (self.cover_lookup(track) if self.cover_lookup else None) or find_cover(track, self.http)
             with self.lock:
                 self.track, self.cover, self.error, self.identifying = track, cover, None, False
                 self._mark_heard(track, heard_at)
             self._persist()
-            self._follow(track, self._song_start(track, heard_at, elapsed))
+            self._song_origin = self._song_start(track, heard_at, elapsed)
+            self._follow(track, self._song_origin)
             log.info('Now playing: %s – %s (%s)', track.artist, track.title, track.provider)
             if self.on_track:
                 try:

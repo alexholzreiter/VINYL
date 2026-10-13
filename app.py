@@ -41,17 +41,38 @@ ASSET_VERSION = asset_version()
 store = SettingsStore(default_path())
 collection = History(default_path().parent)
 
+
+def song_memory():
+    """The song memory needs numpy; without it (or with VINYL_MEMORY=off) VINYL runs without."""
+    if os.environ.get('VINYL_MEMORY', '').lower() in ('off', '0', 'false', 'no'):
+        return None
+    try:
+        from memory import SongMemory
+    except ImportError:
+        logging.getLogger('vinyl').warning('numpy is not installed: song memory disabled')
+        return None
+    return SongMemory(collection)
+
+
+memory = song_memory()
+
+
+def cover_from_collection(track):
+    album_id = collection.album_id(track)
+    return collection.cover(album_id) if album_id else None
+
 app = Flask(__name__)
 app.secret_key = store.secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict')
 
 listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(DEMO_AUDIO),
                              threshold_db=float(store.get('silence_db')),
-                             providers=build_providers(store), on_request=store.count_request,
+                             providers=build_providers(store, memory=memory), on_request=store.count_request,
                              state_dir=default_path().parent, auto_return=bool(store.get('auto_return')),
                              side_end_seconds=float(store.get('side_end_seconds')),
                              on_track=collection.record,
-                             plan_fetcher=lambda t: fetch_plan(t.artist, t.title, t.album, requests.Session(), USER_AGENT))
+                             plan_fetcher=lambda t: fetch_plan(t.artist, t.title, t.album, requests.Session(), USER_AGENT),
+                             memory=memory, cover_lookup=cover_from_collection)
 _listener_started = False
 
 
@@ -262,7 +283,7 @@ def require_admin():
 
 
 def apply_settings():
-    listener.configure(build_providers(store), float(store.get('silence_db')), bool(store.get('auto_return')),
+    listener.configure(build_providers(store, memory=memory), float(store.get('silence_db')), bool(store.get('auto_return')),
                        float(store.get('side_end_seconds')))
 
 
@@ -273,7 +294,8 @@ def get_settings():
         return jsonify(state)
     snapshot = listener.snapshot()
     return jsonify(**state, settings=store.public(), level=snapshot['level'], source=snapshot['source'],
-                   providers=snapshot['recognition']['providers'], fpcalc=bool(shutil.which('fpcalc')))
+                   providers=snapshot['recognition']['providers'], fpcalc=bool(shutil.which('fpcalc')),
+                   memory=memory.stats() if memory else None)
 
 
 @app.put('/api/settings')

@@ -109,7 +109,7 @@ def test_saved_keys_never_come_back_in_plain_text(client):
     assert r.status_code == 200
     assert 'secret-token-9876' not in body
     assert r.get_json()['settings']['secrets']['audd_token'] == '••••9876'
-    assert vinyl.listener.chain.providers[0].name == 'audd'      # applied without restart
+    assert [p.name for p in vinyl.listener.chain.providers][-1] == 'audd'      # applied without restart
     assert client.get('/api/status').get_json()['station'] == 'Wohnzimmer'
 
 

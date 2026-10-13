@@ -467,6 +467,10 @@ a.ghost-button { text-decoration: none; display: inline-flex; align-items: cente
 }
 .message[data-kind="error"] { background: #2d1d18; color: #f2c0ae; border-color: #7a3f2e; }
 
+.memory-stats {
+  margin: -6px 0 16px; padding: 10px 14px; border-radius: 10px; font-size: 13px; color: #c9c5be;
+  background: rgba(127, 207, 159, .07); border: 1px solid rgba(127, 207, 159, .2);
+}
 .providers { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: provider; }
 .provider {
   border: 1px solid var(--line-strong); border-radius: 14px; padding: 16px;

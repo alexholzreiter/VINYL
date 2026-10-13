@@ -1,0 +1,165 @@
+import numpy as np
+import pytest
+
+import memory as mem
+import recognition as rec
+from history import History
+
+
+def song(seed, seconds=60):
+    """A synthetic 'song': a melody of notes with harmonics and a little percussion."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(seconds * mem.RATE), dtype=np.float32)
+    t = 0.0
+    while t < seconds:
+        dur = rng.choice([0.25, 0.5, 0.75])
+        f0 = 110 * 2 ** (rng.integers(0, 36) / 12)
+        n = np.arange(int(dur * mem.RATE)) / mem.RATE
+        note = sum(np.sin(2 * np.pi * f0 * k * n) / k for k in (1, 2, 3, 4))
+        note *= np.exp(-3 * n)
+        i = int(t * mem.RATE)
+        out[i:i + len(note)] += 0.15 * note[:len(out) - i]
+        t += dur
+    return out
+
+
+def play_again(pcm, seed=1):
+    """Same record, played again: other gain, surface noise, a few clicks."""
+    rng = np.random.default_rng(seed)
+    noisy = pcm * 0.8 + rng.normal(0, 0.004, len(pcm)).astype(np.float32)
+    for i in rng.integers(0, len(pcm) - 10, 20):
+        noisy[i:i + 4] += 0.3
+    return noisy
+
+
+@pytest.fixture
+def memory(tmp_path):
+    history = History(tmp_path)
+    return history, mem.SongMemory(history)
+
+
+def learn(history, memory, title, pcm):
+    history.record(rec.Track(title, 'Artist', album='Album'))
+    track_id = next(t['id'] for a in history.albums() for t in a['tracks'] if t['title'] == title)
+    assert memory.learn(track_id, mem.hashes(pcm), length=len(pcm) / mem.RATE)
+    return track_id
+
+
+def test_recognises_a_snippet_from_the_middle_of_a_song_played_again(memory):
+    history, m = memory
+    a, b = song(1), song(2)
+    id_a = learn(history, m, 'Song A', a)
+    learn(history, m, 'Song B', b)
+    start = 31 * mem.RATE
+    snippet = play_again(a)[start:start + 12 * mem.RATE]
+    found = m.match(mem.hashes(snippet), query_seconds=12)
+    assert found is not None
+    track_id, position, score = found
+    assert track_id == id_a
+    assert position == pytest.approx(43, abs=0.2)        # the snippet ended 43 s into the song
+    assert m.describe(track_id)['title'] == 'Song A'
+
+
+def test_unknown_music_is_not_matched(memory):
+    history, m = memory
+    learn(history, m, 'Song A', song(1))
+    learn(history, m, 'Song B', song(2))
+    assert m.match(mem.hashes(play_again(song(3))[:12 * mem.RATE])) is None
+
+
+def test_surface_noise_alone_is_not_matched(memory):
+    history, m = memory
+    learn(history, m, 'Song A', song(1))
+    noise = np.random.default_rng(5).normal(0, 0.004, 12 * mem.RATE).astype(np.float32)
+    assert m.match(mem.hashes(noise)) is None
+
+
+def test_a_song_is_learned_once_and_forgotten_with_the_album(memory):
+    history, m = memory
+    track_id = learn(history, m, 'Song A', song(1))
+    assert not m.learn(track_id, mem.hashes(song(1)), length=60)
+    assert m.stats()['songs'] == 1
+    history.remove(history.albums()[0]['id'])
+    assert m.stats() == {'songs': 0, 'fingerprints': 0}
+
+
+def test_recorder_streams_and_keeps_the_current_song():
+    recorder = mem.SegmentRecorder()
+    pcm = (song(1, 30) * 32767).astype('<i2').tobytes()
+    step = 1600 * 2
+    for i in range(0, len(pcm), step):
+        recorder.feed(pcm[i:i + step])
+    recorder.start(seconds_ago=10)             # a new song began 10 s ago
+    prints = recorder.take()
+    assert prints and min(t for _, t in prints) >= 0
+    assert max(t for _, t in prints) <= 10 * mem.FPS
+
+
+# ── end to end through the listener ──────────────────────────────────────────
+
+class Paid(rec.Provider):
+    name, label = 'audd', 'AudD'
+
+    def __init__(self):
+        self.calls = 0
+
+    def identify(self, wav):
+        self.calls += 1
+        return rec.Track('Song A', 'Artist', album='Album', year='1994', duration=40, offset=13)
+
+
+def frames_of(pcm):
+    data = (np.clip(pcm, -1, 1) * 32767).astype('<i2').tobytes()
+    step = rec.FRAME_SAMPLES * 2
+    return [data[i:i + step] for i in range(0, len(data), step)]
+
+
+def run(listener, pcm, t):
+    for f in frames_of(pcm):
+        listener.on_frame(f, t)
+        t += rec.FRAME_SECONDS
+    return t
+
+
+def test_memory_learns_a_recognised_song_and_names_it_next_time(tmp_path, monkeypatch):
+    from unittest import mock
+    history = History(tmp_path)
+    memory = mem.SongMemory(history)
+    monkeypatch.setattr(rec, 'find_cover', lambda track, http: None)
+    paid = Paid()
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[rec.MemoryProvider(memory), paid],
+                                     memory=memory, on_track=history.record)
+    silence = np.zeros(3 * mem.RATE, dtype=np.float32)
+    a, b = song(1, 40), song(2, 15)
+    with mock.patch.object(rec.threading, 'Thread'):
+        t = run(listener, silence, 1000.0)
+        t = run(listener, a[:15 * mem.RATE], t)
+        listener._identify(listener.buffer and b''.join(listener.buffer), elapsed=13, heard_at=t)
+        assert listener.track.title == 'Song A' and paid.calls == 1
+        t = run(listener, a[15 * mem.RATE:], t)
+        t = run(listener, silence, t)            # gap: Song A is over
+        t = run(listener, b, t)
+    assert memory.stats()['songs'] == 1
+
+    # the record is played again: the memory names the song, the paid service isn't asked
+    again = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[rec.MemoryProvider(memory), paid],
+                                  memory=memory, on_track=history.record)
+    with mock.patch.object(rec.threading, 'Thread'):
+        t = run(again, silence, 5000.0)
+        t = run(again, play_again(a)[20 * mem.RATE:34 * mem.RATE], t)
+        again._identify(b''.join(again.buffer), elapsed=None, heard_at=t)
+    assert again.track.title == 'Song A' and again.track.provider == 'Gedächtnis'
+    assert again.track.offset == pytest.approx(34, abs=1.0)
+    assert paid.calls == 1
+
+
+def test_guesses_are_not_learned(tmp_path):
+    history = History(tmp_path)
+    memory = mem.SongMemory(history)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', memory=memory, on_track=history.record)
+    listener.track = rec.Track('Maybe', 'Someone', album='X', provider='AcoustID')
+    history.record(listener.track)
+    listener.track_heard_at = listener._segment_start = listener._song_origin = 0.0
+    listener.recorder.prints = [(h, t) for h, t in mem.hashes(song(1, 30))]
+    listener._learn(30.0, validated=False)
+    assert memory.stats()['songs'] == 0

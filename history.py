@@ -99,6 +99,16 @@ class History:
             row = self.db.execute('SELECT id FROM albums WHERE key = ?', (key,)).fetchone()
         return row['id'] if row else None
 
+    def track_id(self, track) -> int | None:
+        """The collection's id for this song, if it has been played before."""
+        album_id = self.album_id(track)
+        if album_id is None:
+            return None
+        with self.lock:
+            row = self.db.execute('SELECT id FROM tracks WHERE album_id = ? AND key = ?',
+                                  (album_id, normalise(track.title))).fetchone()
+        return row['id'] if row else None
+
     def record(self, track, cover: tuple[bytes, str] | None = None, now: float | None = None) -> int:
         """Count one play of `track` (a recognition.Track). Returns the album id."""
         now = now or time.time()
@@ -200,6 +210,7 @@ class History:
                 self.db.execute('UPDATE tracks SET plays = plays + ?, last_played = MAX(last_played, ?) WHERE id = ?',
                                 (track['plays'], track['last_played'], twin['id']))
                 self.db.execute('UPDATE plays SET track_id = ? WHERE track_id = ?', (twin['id'], track_id))
+                self._move_memory(track_id, twin['id'])
                 self.db.execute('DELETE FROM tracks WHERE id = ?', (track_id,))
             else:
                 self.db.execute('UPDATE tracks SET album_id = ? WHERE id = ?', (target_id, track_id))
@@ -212,6 +223,18 @@ class History:
         if drop_empty and empty:
             self.remove(source_id)
         return True
+
+    def _move_memory(self, old_id: int, new_id: int):
+        """Keep the song memory (memory.py) with the song when two entries become one."""
+        try:
+            if self.db.execute('SELECT 1 FROM remembered WHERE track_id = ?', (new_id,)).fetchone():
+                self.db.execute('DELETE FROM fingerprints WHERE track_id = ?', (old_id,))
+                self.db.execute('DELETE FROM remembered WHERE track_id = ?', (old_id,))
+            else:
+                self.db.execute('UPDATE fingerprints SET track_id = ? WHERE track_id = ?', (new_id, old_id))
+                self.db.execute('UPDATE remembered SET track_id = ? WHERE track_id = ?', (new_id, old_id))
+        except sqlite3.OperationalError:
+            pass   # memory not enabled: no tables
 
     def remove(self, album_id: int) -> bool:
         with self.lock, self.db:
