@@ -166,7 +166,8 @@ class History:
             result.append({
                 'id': a['id'], 'artist': a['artist'], 'title': a['title'], 'year': a['year'],
                 'plays': a['plays'], 'first_played': a['first_played'], 'last_played': a['last_played'],
-                'cover': f'api/collection/{a["id"]}/cover' if a['cover_type'] else None,
+                # ids of removed albums can come back: the version keeps browsers from showing a cached old cover
+                'cover': f'api/collection/{a["id"]}/cover?v={int(a["first_played"])}' if a['cover_type'] else None,
                 'favorite': songs[0] if songs else None,
                 'tracks': songs,
                 'track_count': len(songs),

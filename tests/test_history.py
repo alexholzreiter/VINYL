@@ -47,8 +47,18 @@ def test_cover_is_stored_once_and_survives_reopening(history, tmp_path):
     history.record(song('B'), cover=(b'jpeg-2', 'image/jpeg'))
     assert history.cover(album_id) == (b'jpeg-1', 'image/jpeg')
     reopened = History(tmp_path)
-    assert reopened.albums()[0]['cover'] == f'api/collection/{album_id}/cover'
+    assert reopened.albums()[0]['cover'].startswith(f'api/collection/{album_id}/cover?v=')
     assert reopened.cover(album_id) == (b'jpeg-1', 'image/jpeg')
+
+
+def test_a_reused_album_id_gets_a_new_cover_url(history):
+    old = history.record(rec.Track('X', 'Old', album='Gone'), cover=(b'old', 'image/jpeg'), now=1000)
+    old_url = history.albums()[0]['cover']
+    history.remove(old)
+    new = history.record(rec.Track('Y', 'New', album='Here'), cover=(b'new', 'image/jpeg'), now=2000)
+    assert new == old                      # SQLite hands out the freed id again …
+    assert history.albums()[0]['cover'] != old_url    # … but browsers must not show the cached cover
+    assert history.cover(new) == (b'new', 'image/jpeg')
 
 
 def test_remove_album(history):
