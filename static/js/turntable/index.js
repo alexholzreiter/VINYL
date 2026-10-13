@@ -28,6 +28,7 @@ function sequence(state, steps, done) {
     index++;
     step = steps[index];
     if (!step) { done?.(); return false; }
+    step.before?.();
     from = state[step.key]; elapsed = 0;
     return true;
   };
@@ -68,9 +69,15 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle, onTourC
     trackTime: 0,         // how far into the side the arm has travelled
     newSide: true,        // after a side ends, the next play starts at the lead-in
     press: 0,             // start button travel, 0..1
+    recordLift: 0,        // record raised off the platter while it is turned over, 0..1
+    flip: 0,              // record rotation about its diameter, in half turns
   };
   let motion = null;
   let target = 'stop';   // the last requested mode; repeated requests are ignored
+  let flipping = false;  // while the record is turned over, mode changes wait
+  let side = 'A';
+  const label = { subtitle: undefined, image: undefined };
+  const drawLabel = () => deck.label.update({ title: stationName, ...label, side });
 
   const speed = reducedMotion ? 0.25 : 1;
   const cueTo = (yawTarget, onArrive) => {
@@ -119,6 +126,40 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle, onTourC
     }
   }
 
+  /**
+   * Turn the record over: arm back to its rest, platter brakes, the record lifts,
+   * turns over and settles with the other side's label. Then whatever mode was
+   * requested in the meantime is applied (usually: play from the lead-in).
+   */
+  function flipRecord() {
+    if (flipping) return;
+    flipping = true;
+    state.motorOn = false;
+    state.newSide = true;
+    state.trackTime = 0;
+    const armSteps = state.mode === 'parked' ? [] : [
+      { key: 'lift', to: () => 1, duration: 0.45 * speed, ease: ease.out },
+      { key: 'yaw', to: () => deck.angles.park, duration: 1.4 * speed },
+      { key: 'lift', to: () => 0, duration: 0.5 * speed, ease: ease.out },
+    ];
+    state.mode = 'returning';
+    motion = sequence(state, [
+      ...armSteps,
+      { key: 'recordLift', to: () => 1, duration: 0.8 * speed, ease: ease.out },
+      { key: 'flip', to: () => 0.5, duration: 0.8 * speed, ease: ease.in },
+      // edge-on, both faces are invisible: swap to the other side and keep turning
+      { key: 'flip', to: () => 0, duration: 0.8 * speed, ease: ease.out,
+        before: () => { state.flip = -0.5; side = side === 'A' ? 'B' : 'A'; drawLabel(); } },
+      { key: 'recordLift', to: () => 0, duration: 0.7 * speed },
+    ], () => {
+      state.mode = 'parked';
+      flipping = false;
+      const next = target;
+      target = null;          // force the pending mode to be applied
+      api.setMode(next);
+    });
+  }
+
   // ── picking: start button and cue lever toggle playback ────────────────────
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
   const pick = e => {
@@ -156,7 +197,7 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle, onTourC
   function update(dt) {
     // Direct drive: quick spin-up, slower electronic brake.
     const targetOmega = state.motorOn ? RPM33 : 0;
-    const tau = state.motorOn ? 0.45 : 1.3;
+    const tau = state.motorOn ? 0.45 : flipping ? 0.5 : 1.3;
     state.omega += (targetOmega - state.omega) * (1 - Math.exp(-dt / tau));
     if (!state.motorOn && state.omega < 0.01) state.omega = 0;
     state.angle = (state.angle - state.omega * dt) % (Math.PI * 2);
@@ -166,7 +207,16 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle, onTourC
     const locked = Math.abs(state.omega - RPM33) < RPM33 * 0.004;
     strobeRows.row33.rotation.y = locked ? -(state.angle % STROBE_SPACING) : 0;
 
-    if (motion && !motion(dt)) motion = null;
+    if (motion) {
+      // a finishing motion may start the next one from its done-callback; keep that one
+      const running = motion;
+      if (!running(dt) && motion === running) motion = null;
+    }
+
+    // Turning the record over: rotate about its own diameter, raised above the spindle.
+    const theta = state.flip * Math.PI, pivot = 3.3;
+    deck.record.rotation.x = 0.0015 + theta;
+    deck.record.position.set(0, state.recordLift * 7 + pivot - pivot * Math.cos(theta), -pivot * Math.sin(theta));
 
     if (state.mode === 'tracking') {
       state.trackTime += dt;
@@ -225,18 +275,24 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle, onTourC
   // handle for debugging from the console: document.querySelector('#stage').vinyl
   host.vinyl = { scene, camera, renderer, state, deck, orbit, tour };
 
-  return {
+  const api = {
     /** 'play' | 'stop' | 'side_end' */
     setMode(mode) {
       if (mode === target) return;
       target = mode;
+      if (flipping) return;     // applied when the record is back on the platter
       ({ play, stop, side_end: sideEnd })[mode]?.();
     },
+    /** The listener turned the record over: animate it, then continue on the new side. */
+    flipRecord,
     /** subtitle: station name; image: a loaded cover, which turns the label into a picture label */
     setLabel({ subtitle, image } = {}) {
-      deck.label.update({ title: stationName, subtitle: subtitle ?? undefined, image: image ?? undefined });
+      label.subtitle = subtitle ?? undefined;
+      label.image = image ?? undefined;
+      drawLabel();
     },
     toggleCloseup: () => orbit.toggleCloseup(),
     toggleTour: () => (orbit.touring ? orbit.stopTour() : orbit.startTour()),
   };
+  return api;
 }

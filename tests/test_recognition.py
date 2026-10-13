@@ -516,3 +516,36 @@ def test_stale_last_track_is_not_restored(tmp_path):
         '{"track": {"title": "Old", "artist": "A", "recognized_at": 0}, "cover_type": null}')
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', state_dir=tmp_path)
     assert listener.track is None
+
+
+def test_auto_return_turns_a_long_pause_into_side_end():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
+    t = feed(listener, loud(25))
+    feed(listener, pcm_frames(12), t)
+    assert listener.source == 'side_end' and listener.rpm is None
+
+
+def test_auto_return_short_play_is_still_a_pause():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
+    t = feed(listener, loud(8))
+    feed(listener, pcm_frames(12), t)
+    assert listener.source == 'paused'
+
+
+def test_music_time_survives_a_pause_and_resets_after_side_end():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
+    t = feed(listener, loud(12))
+    t = feed(listener, pcm_frames(12), t)        # a pause in the middle of the side
+    assert listener.source == 'paused'
+    t = feed(listener, loud(12), t)              # 24 s of music on this side now
+    t = feed(listener, pcm_frames(12), t)
+    assert listener.source == 'side_end'
+    t = feed(listener, loud(3), t)               # record turned over
+    assert listener.source == 'music' and listener.music_seconds < 5
+
+
+def test_without_auto_return_a_long_pause_stays_a_pause():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', min_side_seconds=20)
+    t = feed(listener, loud(25))
+    feed(listener, pcm_frames(12), t)
+    assert listener.source == 'paused'

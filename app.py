@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import requests
 from flask import Flask, Response, abort, jsonify, render_template, request, session, stream_with_context
 
+from history import History
 from recognition import TurntableListener, build_providers
 from settings import SettingsStore, default_path
 
@@ -26,6 +27,7 @@ logging.basicConfig(level=logging.INFO, format='%(name)s: %(message)s')
 logging.getLogger('werkzeug').setLevel(logging.WARNING)   # no line per status poll
 
 store = SettingsStore(default_path())
+collection = History(default_path().parent)
 
 app = Flask(__name__)
 app.secret_key = store.secret_key()
@@ -34,7 +36,8 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict'
 listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(DEMO_AUDIO),
                              threshold_db=float(store.get('silence_db')),
                              providers=build_providers(store), on_request=store.count_request,
-                             state_dir=default_path().parent)
+                             state_dir=default_path().parent, auto_return=bool(store.get('auto_return')),
+                             on_track=collection.record)
 _listener_started = False
 
 
@@ -188,6 +191,30 @@ def cover():
     return Response(data, content_type=content_type, headers={'Cache-Control': 'public, max-age=86400'})
 
 
+# ── record collection ────────────────────────────────────────────────────────
+
+@app.get('/api/collection')
+def get_collection():
+    current = listener.track
+    return jsonify(albums=collection.albums(), totals=collection.totals(),
+                   current=collection.album_id(current) if current else None)
+
+
+@app.get('/api/collection/<int:album_id>/cover')
+def collection_cover(album_id: int):
+    image = collection.cover(album_id)
+    if not image:
+        abort(404)
+    data, content_type = image
+    return Response(data, content_type=content_type, headers={'Cache-Control': 'public, max-age=604800'})
+
+
+@app.delete('/api/collection/<int:album_id>')
+def delete_from_collection(album_id: int):
+    require_admin()
+    return ('', 204) if collection.remove(album_id) else abort(404)
+
+
 # ── settings API ─────────────────────────────────────────────────────────────
 
 def same_origin() -> bool:
@@ -206,7 +233,7 @@ def require_admin():
 
 
 def apply_settings():
-    listener.configure(build_providers(store), float(store.get('silence_db')))
+    listener.configure(build_providers(store), float(store.get('silence_db')), bool(store.get('auto_return')))
 
 
 @app.get('/api/settings')

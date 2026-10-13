@@ -35,7 +35,8 @@ what the real one is doing.
 | 🎛️ **3D turntable, built in code** | Plinth, platter, tonearm and record are modelled from scratch in three.js — no model or image files. Procedural vinyl with real track bands and the anisotropic groove sheen that makes records look like records. The arm lifts, swings in and lowers; the platter spins up like a direct drive; the 33⅓ strobe dots stand still at the right speed. |
 | 🎬 **Camera tour** | One click and the camera films your record like a music video: seven shots from the stylus in the groove to the spinning label, widescreen bars and the current song as caption. Works in fullscreen, too. |
 | 🔎 **Knows what's playing** | Track recognition via AudD, ACRCloud or AcoustID with automatic fallback. The cover lands on the "Now playing" card and on the label of the 3D record. |
-| 💿 **Knows when the side ends** | Listens for the once-per-revolution click of the run-out groove and tells you it's time to flip the record — banner, optional chime, and the 3D arm rides the run-out. |
+| 💿 **Knows when the side ends** | Listens for the once-per-revolution click of the run-out groove — or, for turntables with auto-return, notices the arm lifting after a played side. A banner (and an optional chime) tells you it's time to flip; click **"Platte gewendet"** and the 3D record turns over, label B up, and the arm drops into the lead-in. |
+| 📚 **Your record collection** | Every recognised record lands in a coverflow with play counts, when you last played it and your favourite song. Stored on the Pi; misidentified records can be removed. |
 | 📈 **Real VU meters** | A true VU scale with needle ballistics modelled after the real movement (0 VU = −18 dBFS), plus a peak LED. |
 | ⚙️ **Settings in the browser** | API keys, service order and silence calibration behind an admin password — saved instantly, without interrupting the music. |
 | 🏠 **Runs on your LAN** | No CDN, no external fonts, no cloud account needed. Only the optional recognition services talk to the internet. |
@@ -55,6 +56,14 @@ what the real one is doing.
 
 Drag, press <kbd>Esc</kbd> or hit "Nahansicht" to take the camera back.
 <kbd>F</kbd> toggles fullscreen.
+
+## Your record collection
+
+<img src="docs/images/collection.jpg" alt="Coverflow of played records with play counts, favourite song and top tracks, next to the status card" width="100%">
+
+Browse with the arrows, the keyboard, a sideways swipe or by clicking a sleeve.
+The record on the platter is marked "läuft gerade" and moves to the centre.
+Remasters and deluxe editions count as the same record.
 
 ## Settings and phone
 
@@ -124,11 +133,15 @@ Archive — whichever has one first. Shazam has no public API.
 > and then only ~12–30 s snippets while music is playing. Saved API keys are
 > never sent back to the browser.
 
-### Calibrating pauses
+### Calibrating pauses and side ends
 
 Lift the tonearm, open the settings and press **"Auf aktuelles Rauschen + 6 dB
 setzen"**. The live meter shows your noise floor; everything below the
 threshold counts as silence.
+
+If your turntable lifts the arm by itself at the end of a side, switch on
+**"Endabschaltung"**: a pause after at least four minutes of music on the
+current side then counts as the end of the side.
 
 ## Configuration
 
@@ -142,7 +155,8 @@ Everything important is in the settings dialog. Environment variables (see
 | `VINYL_STATION` | `VINYL Radio` | Fallback station name |
 | `VINYL_HOST` / `VINYL_PORT` | `0.0.0.0` / `8080` | Listen address |
 | `VINYL_SILENCE_DB` | `-48` | Silence threshold (also in the settings) |
-| `VINYL_SETTINGS_FILE` | `data/settings.json` | Where settings and keys are stored (mode 600) |
+| `VINYL_AUTO_RETURN` | off | Turntable lifts the arm at the end of a side (also in the settings) |
+| `VINYL_SETTINGS_FILE` | `data/settings.json` | Where settings and keys are stored (mode 600); the collection (`history.db`, `covers/`) lives next to it |
 | `VINYL_DEMO_AUDIO` | – | Loop a local MP3 as a fake live stream — no Pi needed |
 | `VINYL_RECOGNITION` | – | `demo` returns a fixed fake track for UI work |
 
@@ -166,11 +180,12 @@ vendored three.js.
 ```
 app.py                     Flask: status API, stream proxy, settings & auth API
 recognition.py             listener: pauses, run-out detection, services, covers
+history.py                 the record collection (SQLite)
 settings.py                settings file and admin password
 templates/                 dashboard, settings page, shared settings panel
 static/js/main.js          dashboard wiring: player, status, dialog, fullscreen
 static/js/settings.js      settings UI
-static/js/dashboard/       player, VU meters, status polling, notifications
+static/js/dashboard/       player, VU meters, status, notifications, collection
 static/js/turntable/       the 3D deck
   ├─ index.js              scene and the turntable's mechanics
   ├─ parts.js              plinth, platter, record, tonearm, controls
@@ -178,7 +193,7 @@ static/js/turntable/       the 3D deck
   ├─ studio.js             renderer, studio lighting, shadows
   ├─ orbit.js              camera controls
   └─ tour.js               the camera tour's shot list
-tests/                     pytest suite (API, settings, listener, services)
+tests/                     pytest suite (API, settings, listener, services, collection)
 deploy/vinyl.service       systemd unit
 ```
 
@@ -188,8 +203,7 @@ scene, camera, mechanics and the tour (`tour.jump(shot)`) for debugging.
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) — next up: cuts in the camera tour
-that land on the beat, a recently-played list, and HTTPS so phone
-notifications work.
+that land on the beat, and HTTPS so phone notifications work.
 
 ## License
 

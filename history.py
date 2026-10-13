@@ -1,0 +1,153 @@
+"""The record collection: every recognised song, grouped into albums, kept on disk.
+
+SQLite (standard library) next to the settings in ``data/``; covers are stored as
+files in ``data/covers/``. A song counts as played once per recognition of a
+new song, so a confirmation of the same song doesn't count twice.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS albums (
+    id INTEGER PRIMARY KEY,
+    key TEXT UNIQUE NOT NULL,
+    artist TEXT NOT NULL,
+    title TEXT NOT NULL,
+    year TEXT,
+    cover_type TEXT,
+    first_played REAL NOT NULL,
+    last_played REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tracks (
+    id INTEGER PRIMARY KEY,
+    album_id INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    plays INTEGER NOT NULL DEFAULT 0,
+    last_played REAL NOT NULL,
+    UNIQUE (album_id, key)
+);
+CREATE TABLE IF NOT EXISTS plays (
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    played_at REAL NOT NULL
+);
+"""
+
+# "Youthanasia (2004 Remaster)" and "Youthanasia" are the same record on the shelf
+EDITION = re.compile(r'\s*[\(\[][^)\]]*(remaster|deluxe|edition|expanded|anniversary|bonus|version)[^)\]]*[\)\]]', re.I)
+
+
+def normalise(text: str) -> str:
+    return ' '.join(EDITION.sub('', text or '').casefold().split())
+
+
+class History:
+    def __init__(self, directory: str | os.PathLike):
+        self.dir = Path(directory)
+        self.covers = self.dir / 'covers'
+        self.lock = threading.Lock()
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(self.dir / 'history.db', check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute('PRAGMA foreign_keys = ON')
+        self.db.executescript(SCHEMA)
+
+    @staticmethod
+    def _album_of(track) -> tuple[str, str, str]:
+        artist = track.artist or 'Unbekannt'
+        # songs without album info are filed as singles under their own title
+        title = EDITION.sub('', track.album or '').strip() or track.title
+        return f'{normalise(artist)}\u0000{normalise(title)}', artist, title
+
+    def album_id(self, track) -> int | None:
+        """The collection entry a track belongs to, if it is already there."""
+        key = self._album_of(track)[0]
+        with self.lock:
+            row = self.db.execute('SELECT id FROM albums WHERE key = ?', (key,)).fetchone()
+        return row['id'] if row else None
+
+    def record(self, track, cover: tuple[bytes, str] | None = None, now: float | None = None) -> int:
+        """Count one play of `track` (a recognition.Track). Returns the album id."""
+        now = now or time.time()
+        album_key, artist, album_title = self._album_of(track)
+        with self.lock, self.db:
+            row = self.db.execute('SELECT id, cover_type FROM albums WHERE key = ?', (album_key,)).fetchone()
+            if row:
+                album_id = row['id']
+                self.db.execute('UPDATE albums SET last_played = ?, year = COALESCE(year, ?) WHERE id = ?',
+                                (now, track.year, album_id))
+                has_cover = bool(row['cover_type'])
+            else:
+                album_id = self.db.execute(
+                    'INSERT INTO albums (key, artist, title, year, first_played, last_played) VALUES (?, ?, ?, ?, ?, ?)',
+                    (album_key, artist, album_title, track.year, now, now)).lastrowid
+                has_cover = False
+            if cover and not has_cover:
+                self._save_cover(album_id, cover)
+            track_key = normalise(track.title)
+            self.db.execute(
+                'INSERT INTO tracks (album_id, key, title, plays, last_played) VALUES (?, ?, ?, 1, ?) '
+                'ON CONFLICT (album_id, key) DO UPDATE SET plays = plays + 1, last_played = excluded.last_played',
+                (album_id, track_key, track.title, now))
+            track_id = self.db.execute('SELECT id FROM tracks WHERE album_id = ? AND key = ?',
+                                       (album_id, track_key)).fetchone()['id']
+            self.db.execute('INSERT INTO plays (track_id, played_at) VALUES (?, ?)', (track_id, now))
+        return album_id
+
+    def _save_cover(self, album_id: int, cover: tuple[bytes, str]):
+        data, content_type = cover
+        self.covers.mkdir(exist_ok=True)
+        (self.covers / str(album_id)).write_bytes(data)
+        self.db.execute('UPDATE albums SET cover_type = ? WHERE id = ?', (content_type, album_id))
+
+    def albums(self, limit: int = 100) -> list[dict]:
+        """Most recently played first, with play counts and the favourite song."""
+        with self.lock:
+            albums = self.db.execute(
+                'SELECT a.*, SUM(t.plays) AS plays FROM albums a JOIN tracks t ON t.album_id = a.id '
+                'GROUP BY a.id ORDER BY a.last_played DESC LIMIT ?', (limit,)).fetchall()
+            tracks = self.db.execute(
+                'SELECT album_id, title, plays, last_played FROM tracks ORDER BY plays DESC, last_played DESC').fetchall()
+        by_album: dict[int, list[dict]] = {}
+        for t in tracks:
+            by_album.setdefault(t['album_id'], []).append({'title': t['title'], 'plays': t['plays']})
+        result = []
+        for a in albums:
+            songs = by_album.get(a['id'], [])
+            result.append({
+                'id': a['id'], 'artist': a['artist'], 'title': a['title'], 'year': a['year'],
+                'plays': a['plays'], 'first_played': a['first_played'], 'last_played': a['last_played'],
+                'cover': f'api/collection/{a["id"]}/cover' if a['cover_type'] else None,
+                'favorite': songs[0] if songs else None,
+                'tracks': songs[:8],
+                'track_count': len(songs),
+            })
+        return result
+
+    def cover(self, album_id: int) -> tuple[bytes, str] | None:
+        with self.lock:
+            row = self.db.execute('SELECT cover_type FROM albums WHERE id = ?', (album_id,)).fetchone()
+        if not row or not row['cover_type']:
+            return None
+        try:
+            return (self.covers / str(album_id)).read_bytes(), row['cover_type']
+        except OSError:
+            return None
+
+    def remove(self, album_id: int) -> bool:
+        with self.lock, self.db:
+            deleted = self.db.execute('DELETE FROM albums WHERE id = ?', (album_id,)).rowcount
+        (self.covers / str(album_id)).unlink(missing_ok=True)
+        return bool(deleted)
+
+    def totals(self) -> dict:
+        with self.lock:
+            row = self.db.execute('SELECT (SELECT COUNT(*) FROM albums) AS albums, '
+                                  '(SELECT COUNT(*) FROM plays) AS plays').fetchone()
+        return {'albums': row['albums'], 'plays': row['plays']}

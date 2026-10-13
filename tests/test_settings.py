@@ -133,3 +133,14 @@ def test_change_password(client):
 
 def test_settings_page_renders(client):
     assert client.get('/settings').status_code == 200
+
+
+def test_auto_return_flag(tmp_path):
+    store = SettingsStore(tmp_path / 's.json', env={'VINYL_AUTO_RETURN': 'yes'})
+    assert store.get('auto_return') is True
+    store.update({'auto_return': False})
+    assert store.get('auto_return') is False
+    store.update({'auto_return': 'true'})        # only real booleans switch it on
+    assert store.get('auto_return') is False
+    store.update({'auto_return': True})
+    assert store.public()['auto_return'] is True
