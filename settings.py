@@ -22,12 +22,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 PROVIDERS = ('audd', 'acrcloud', 'acoustid')
 SECRET_FIELDS = ('audd_token', 'acrcloud_key', 'acrcloud_secret', 'acoustid_key')
-PLAIN_FIELDS = ('station', 'silence_db', 'acrcloud_host')
+PLAIN_FIELDS = ('station', 'silence_db', 'acrcloud_host', 'auto_return')
 
 # environment variable used as the default for each field
 ENV = {
     'station': 'VINYL_STATION',
     'silence_db': 'VINYL_SILENCE_DB',
+    'auto_return': 'VINYL_AUTO_RETURN',
     'acrcloud_host': 'VINYL_ACRCLOUD_HOST',
     'audd_token': 'VINYL_AUDD_TOKEN',
     'acrcloud_key': 'VINYL_ACRCLOUD_KEY',
@@ -38,6 +39,8 @@ DEFAULTS = {
     'station': 'VINYL Radio',
     'silence_db': -48.0,
     'acrcloud_host': '',
+    # the turntable lifts the arm by itself at the end of a side (no run-out click to hear)
+    'auto_return': False,
     # order matters: the first provider is asked first
     'providers': [{'id': 'audd', 'enabled': True}, {'id': 'acrcloud', 'enabled': True},
                   {'id': 'acoustid', 'enabled': False}],
@@ -84,7 +87,11 @@ class SettingsStore:
                 return self.data['values'][key]
             env_value = self.env.get(ENV.get(key, ''), '')
             if env_value:
-                return float(env_value) if key == 'silence_db' else env_value
+                if key == 'silence_db':
+                    return float(env_value)
+                if key == 'auto_return':
+                    return env_value.strip().lower() in ('1', 'true', 'yes', 'on')
+                return env_value
             return deepcopy(DEFAULTS.get(key))
 
     def saved(self, key: str):
@@ -110,6 +117,8 @@ class SettingsStore:
                     value = changes[key]
                     if key == 'silence_db':
                         value = max(-80.0, min(-20.0, float(value)))
+                    elif key == 'auto_return':
+                        value = value is True
                     else:
                         value = str(value).strip()[:120]
                     values[key] = value

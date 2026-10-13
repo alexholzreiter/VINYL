@@ -611,8 +611,14 @@ class TurntableListener:
 
     def __init__(self, source: str, *, loop_file: bool = False, ffmpeg: str | None = None,
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
-                 on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None):
+                 on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
+                 auto_return: bool = False, min_side_seconds: float = 240):
         self.stream_url = source
+        # Turntables with auto-return lift the arm at the end of a side, so there is no
+        # run-out click; a long enough stretch of music followed by a pause means "side over".
+        self.auto_return = auto_return
+        self.min_side_seconds = min_side_seconds
+        self.music_seconds = 0.0     # music heard since the side started
         self.state_dir = state_dir
         self.loop_file = loop_file
         self.ffmpeg = ffmpeg or shutil.which('ffmpeg')
@@ -679,10 +685,11 @@ class TurntableListener:
             pass
 
     # ── configuration (called from the settings page) ─────────────────────────
-    def configure(self, providers: list[Provider], threshold_db: float):
+    def configure(self, providers: list[Provider], threshold_db: float, auto_return: bool = False):
         with self.lock:
             self.chain = ProviderChain(providers, self.on_request)
             self.detector.threshold = threshold_db
+            self.auto_return = auto_return
             self.error = None
             if providers and self.source == 'music' and not self.track:
                 # newly configured: identify the song that is already playing
@@ -730,6 +737,12 @@ class TurntableListener:
             for k, v in values.items():
                 setattr(self, k, v)
 
+    def _change(self, source: str, rpm: int | None = None):
+        if source != self.source:
+            how = f' ({rpm} rpm run-out)' if rpm else ' (auto-return)' if source == 'side_end' else ''
+            log.info('Turntable: %s%s after %.0f s of music on this side', source, how, self.music_seconds)
+        self._set(source=source, rpm=rpm)
+
     def _command(self) -> list[str]:
         cmd = [self.ffmpeg, '-nostdin', '-loglevel', 'error']
         if self.loop_file:
@@ -767,16 +780,24 @@ class TurntableListener:
             self.levels.append(level)
         event = self.detector.feed(level)
 
+        if self.source == 'music' and not self.detector.silent:
+            self.music_seconds += FRAME_SECONDS
+
         if event == 'track_start':
             self.runout.reset()
             self.track_started_at = now
             self.scheduler.track_started(now, self.chain.snippet_seconds)
-            self._set(source='music', rpm=None)
+            if self.source == 'side_end':
+                self.music_seconds = 0.0     # the record was turned over
+            self._change(source='music', rpm=None)
         elif event == 'paused':
             self.scheduler.stopped()
-            self._set(source='paused')
+            if self.auto_return and self.music_seconds >= self.min_side_seconds:
+                self._change(source='side_end', rpm=None)
+            else:
+                self._change(source='paused')
         elif self.source in ('starting', 'offline') and self.detector.quiet >= self.detector.pause_frames:
-            self._set(source='paused')
+            self._change(source='paused')
 
         # The run-out click only matters while it's quiet; check once a second.
         if self.detector.silent:
@@ -786,7 +807,7 @@ class TurntableListener:
                 rpm = self.runout.detect()
                 if rpm:
                     self.scheduler.stopped()
-                    self._set(source='side_end', rpm=rpm)
+                    self._change(source='side_end', rpm=rpm)
         else:
             self._frames = 0
 

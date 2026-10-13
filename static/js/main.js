@@ -12,6 +12,7 @@ let turntable = null;
 const stage = $('#stage');
 let source = 'starting';   // what the real turntable does, as heard by the Pi
 let flipped = false;       // "Platte gewendet" clicked; the Pi may still hear the run-out for a moment
+let runoutRpm = null;      // set when the side end was heard in the run-out groove (not an auto-return)
 
 /**
  * The 3D deck stays at rest until this browser plays the stream. While playing it
@@ -21,7 +22,9 @@ let flipped = false;       // "Platte gewendet" clicked; the Pi may still hear t
 function syncTurntable() {
   if (!player.playing) return turntable?.setMode('stop');
   const real = flipped ? 'music' : source;
-  turntable?.setMode({ music: 'play', paused: 'stop', side_end: 'side_end' }[real] ?? 'play');
+  // after an auto-return the real arm is back on its rest, so the 3D arm goes there too
+  const sideEnd = runoutRpm ? 'side_end' : 'stop';
+  turntable?.setMode({ music: 'play', paused: 'stop', side_end: sideEnd }[real] ?? 'play');
 }
 
 const messages = { loading: 'Verbinde …', playing: 'Live verbunden', paused: 'Bereit', error: 'Fehler' };
@@ -107,14 +110,17 @@ startStatusPolling({
 
     const previous = source;
     source = s?.turntable?.source ?? 'offline';
+    runoutRpm = s?.turntable?.rpm ?? null;
     if (flipped && source !== 'side_end') flipped = false;
     if (source !== previous) {
       syncTurntable();
       if (source === 'side_end') {
-        const rpm = s.turntable.rpm === 45 ? '45' : '33⅓';
+        const how = runoutRpm
+          ? `Die Nadel dreht in der Auslaufrille (${runoutRpm === 45 ? '45' : '33⅓'}).`
+          : 'Der Tonarm ist am Ende der Seite zurückgefahren.';
         $('#side-end-text').textContent = track
-          ? `Zuletzt lief „${track.title}“ von ${track.artist}. Die Nadel dreht in der Auslaufrille (${rpm}).`
-          : `Die Nadel dreht in der Auslaufrille (${rpm}). Zeit zum Umdrehen.`;
+          ? `Zuletzt lief „${track.title}“ von ${track.artist}. ${how}`
+          : `${how} Zeit zum Umdrehen.`;
         sideEndBanner.hidden = false;
         if (previous !== 'starting') announceSideEnd(track);
       } else {
