@@ -1,5 +1,5 @@
 // Settings UI: admin login, recognition services, silence threshold, notifications.
-import { loadNotifyPrefs, saveNotifyPrefs, systemNotificationsAvailable } from './dashboard/notify.js';
+import { gong, loadNotifyPrefs, saveNotifyPrefs, systemNotificationsAvailable } from './dashboard/notify.js';
 
 const $ = sel => document.querySelector(sel);
 const api = async (method, url, body) => {
@@ -262,6 +262,9 @@ export function initSettings({ isActive = () => true } = {}) {
     $('#notify-system-hint').textContent = 'Braucht eine sichere Verbindung (HTTPS). Über http:// im Heimnetz erlauben Browser das nicht – Hinweis und Ton funktionieren trotzdem.';
   }
   $('#notify-sound').addEventListener('change', e => saveNotifyPrefs({ ...loadNotifyPrefs(), sound: e.target.checked }));
+  $('#test-gong').addEventListener('click', async () => {
+    if (!(await gong())) showMessage('Der Browser lässt hier keinen Ton zu.', 'error');
+  });
   $('#notify-system').addEventListener('change', async e => {
     let on = e.target.checked;
     if (on && Notification.permission !== 'granted') on = (await Notification.requestPermission()) === 'granted';

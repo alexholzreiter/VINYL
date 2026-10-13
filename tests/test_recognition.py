@@ -211,6 +211,14 @@ def test_two_pops_one_revolution_apart_are_not_runout():
     assert d.detect() is None
 
 
+def test_dusty_runout_with_extra_crackle_is_detected():
+    # periodic click plus a handful of random dust pops in between
+    d = rec.RunoutDetector()
+    for f in pops_at([0.3, 2.1, 3.9, 5.7, 7.5, 9.3] + [1.0, 1.55, 2.9, 4.6, 6.2, 6.8, 8.1, 8.6]):
+        d.feed(f)
+    assert d.detect() == 33
+
+
 def test_runout_tolerates_one_extra_pop():
     d = rec.RunoutDetector()
     for f in pops_at([0.4, 2.2, 4.0, 5.1, 5.8, 7.6, 9.4]):
@@ -391,7 +399,7 @@ def test_listener_asks_once_the_snippet_is_complete():
     with mock.patch.object(rec.threading, 'Thread') as thread:
         feed(listener, loud(16))
     assert thread.call_count == 1
-    pcm, elapsed = thread.call_args.kwargs['args']
+    pcm, elapsed, heard_at = thread.call_args.kwargs['args']
     # sent 13 s after the song was confirmed (2 s), with everything heard so far
     assert len(pcm) == 151 * rec.FRAME_SAMPLES * 2
     assert elapsed == pytest.approx(13, abs=0.15)
@@ -549,3 +557,37 @@ def test_without_auto_return_a_long_pause_stays_a_pause():
     t = feed(listener, loud(25))
     feed(listener, pcm_frames(12), t)
     assert listener.source == 'paused'
+
+
+def test_track_stops_being_current_when_a_new_song_starts():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Psychotron', 'Megadeth', duration=282)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider])
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=14.0, heard_at=100.0)
+    listener.track_started_at = 90.0
+    assert listener.is_current(now=110.0)
+    listener.track_started_at = 400.0            # a gap was heard: the next song started
+    assert not listener.is_current(now=410.0)
+    assert listener.snapshot()['recognition']['track']['current'] is False
+
+
+def test_track_stops_being_current_after_its_expected_end():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Psychotron', 'Megadeth', duration=282, offset=262)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider])
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=None)
+    now = rec.time.monotonic()
+    assert listener.is_current(now)
+    assert not listener.is_current(now + 20 + 21)   # 20 s left, plus 20 s grace
+
+
+def test_restored_track_is_shown_as_last_recognised(tmp_path):
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('So What', 'Miles Davis')
+    first = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], state_dir=tmp_path)
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        first._identify(b'', elapsed=None)
+    second = rec.TurntableListener('x', ffmpeg='ffmpeg', state_dir=tmp_path)
+    assert second.snapshot()['recognition']['track']['current'] is False
