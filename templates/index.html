@@ -103,31 +103,36 @@
     </section>
 
     <section class="grid">
-      <section class="card">
-        <h2 class="eyebrow">Stream</h2>
+      <section class="card collection" aria-labelledby="collection-heading">
+        <h2 class="eyebrow" id="collection-heading">Deine Plattensammlung <span class="muted" id="collection-totals"></span></h2>
+        <div id="coverflow" class="coverflow" tabindex="0" role="listbox" aria-label="Gespielte Platten – mit den Pfeiltasten blättern">
+          <button class="cf-nav cf-prev" type="button" aria-label="Vorherige Platte">‹</button>
+          <div id="cf-track" class="cf-track"></div>
+          <button class="cf-nav cf-next" type="button" aria-label="Nächste Platte">›</button>
+        </div>
+        <div id="cf-details" class="cf-details" aria-live="polite"></div>
+        <p id="cf-empty" class="cf-empty" hidden>
+          Noch keine Platten erkannt. Sobald die Titelerkennung einen Song findet,
+          landet die Platte hier – mit Cover, Lieblingslied und wie oft du sie gehört hast.
+        </p>
+      </section>
+
+      <section class="card status-card" aria-labelledby="status-heading">
+        <h2 class="eyebrow" id="status-heading">Status</h2>
+        <h3 class="status-title">Stream</h3>
         <dl class="facts">
           <div><dt>Icecast</dt><dd class="service" data-field="icecast">—</dd></div>
           <div><dt>DarkIce</dt><dd class="service" data-field="darkice">—</dd></div>
-          <div><dt>Mountpoint</dt><dd data-field="mount">{{ mount }}</dd></div>
-          <div><dt>Bitrate</dt><dd data-field="bitrate">—</dd></div>
+          <div><dt>Mountpoint · Bitrate</dt><dd><span data-field="mount">{{ mount }}</span> · <span data-field="bitrate">—</span></dd></div>
           <div><dt>Live seit</dt><dd data-field="since">—</dd></div>
+          <div><dt>Zuhörer</dt><dd><span class="listeners-now" data-field="listeners">—</span> <span class="muted">· Spitze</span> <span data-field="peak">—</span></dd></div>
         </dl>
-      </section>
-      <section class="card">
-        <h2 class="eyebrow">Zuhörer</h2>
-        <div class="listeners">
-          <div><span class="figure" data-field="listeners">—</span><span class="muted">aktuell</span></div>
-          <div><span class="figure dim" data-field="peak">—</span><span class="muted">Höchstwert</span></div>
-        </div>
-      </section>
-      <section class="card">
-        <h2 class="eyebrow">System</h2>
+        <h3 class="status-title">System</h3>
         <dl class="facts">
           <div><dt>CPU-Temperatur</dt><dd data-field="temp">—</dd></div>
           <div><dt>Arbeitsspeicher</dt><dd data-field="ram">—</dd></div>
           <div class="meter-row"><div class="bar" data-bar="ram"></div></div>
-          <div><dt>Systemlaufzeit</dt><dd data-field="sysup">—</dd></div>
-          <div><dt>Streamlaufzeit</dt><dd data-field="streamup">—</dd></div>
+          <div><dt>Laufzeit System · Stream</dt><dd><span data-field="sysup">—</span> · <span data-field="streamup">—</span></dd></div>
           <div><dt>Adresse</dt><dd data-field="host">—</dd></div>
         </dl>
       </section>

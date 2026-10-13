@@ -2,6 +2,7 @@ import { createPlayer } from './dashboard/player.js';
 import { createVuMeter } from './dashboard/vu.js';
 import { startStatusPolling } from './dashboard/status.js';
 import { announceSideEnd } from './dashboard/notify.js';
+import { createCollection } from './dashboard/collection.js';
 
 const $ = sel => document.querySelector(sel);
 
@@ -93,6 +94,9 @@ async function showCover(url) {
   turntable?.setLabel(label);
 }
 
+const collection = createCollection(document.querySelector('.collection'));
+let lastRecognised = null;
+
 startStatusPolling({
   onUpdate(s) {
     const live = Boolean(s?.stream);
@@ -103,6 +107,11 @@ startStatusPolling({
     $('#now-title').textContent = track?.title || s?.title || (live ? 'Live vom Plattenspieler' : 'Gerade läuft nichts');
     $('#now-meta').textContent = track ? [track.artist, track.album, track.year].filter(Boolean).join(' · ') : '';
     showCover(track?.cover ?? null);
+    // a newly recognised song has just been added to the collection
+    if (track && track.recognized_at !== lastRecognised) {
+      if (lastRecognised !== null) collection.refresh();
+      lastRecognised = track.recognized_at;
+    }
     // music-video caption during the camera tour
     $('#caption-artist').textContent = track?.artist ?? s?.station ?? '';
     $('#caption-title').textContent = track?.title ?? (live ? 'Live vom Plattenspieler' : '');

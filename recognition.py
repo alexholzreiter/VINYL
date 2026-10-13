@@ -612,8 +612,9 @@ class TurntableListener:
     def __init__(self, source: str, *, loop_file: bool = False, ffmpeg: str | None = None,
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
                  on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
-                 auto_return: bool = False, min_side_seconds: float = 240):
+                 auto_return: bool = False, min_side_seconds: float = 240, on_track=None):
         self.stream_url = source
+        self.on_track = on_track     # called with (track, cover) for every newly recognised song
         # Turntables with auto-return lift the arm at the end of a side, so there is no
         # run-out click; a long enough stretch of music followed by a pause means "side over".
         self.auto_return = auto_return
@@ -843,3 +844,8 @@ class TurntableListener:
             self._set(track=track, cover=cover, error=None, identifying=False)
             self._persist()
             log.info('Now playing: %s – %s (%s)', track.artist, track.title, track.provider)
+            if self.on_track:
+                try:
+                    self.on_track(track, cover)
+                except Exception as err:     # the collection must never break recognition
+                    log.warning('Could not add the song to the collection: %s', err)
