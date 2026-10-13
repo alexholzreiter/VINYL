@@ -1,8 +1,31 @@
 # Roadmap
 
-- [ ] Verify model proportions, groove texture and tonearm position in Chrome/Safari
-- [ ] Move Three.js to a local, pinned vendor asset for offline use
-- [ ] Improve mobile camera framing
-- [ ] Add tests for the API and stream proxy
-- [ ] Add service unit / production WSGI deployment
-- [ ] Choose license and publish repository
+## Done
+
+- [x] Local, pinned three.js (works offline)
+- [x] Modular frontend, readable backend, API and proxy tests
+- [x] New 3D turntable: procedural vinyl, cueing tonearm, strobe, studio lighting
+- [x] True VU meters with needle ballistics
+- [x] Mobile camera framing
+- [x] Demo mode (`VINYL_DEMO_AUDIO`) for development without a Pi
+- [x] License (MIT)
+- [x] Track recognition (AudD / ACRCloud / AcoustID) with automatic fallback, cover art as record label
+- [x] Settings page with admin password
+- [x] Pause and end-of-side detection (run-out groove click), mirrored by the 3D deck
+- [x] Camera tour with widescreen bars and song caption; fullscreen stage
+- [x] Covers via Deezer / iTunes / MusicBrainz fallback; last track survives restarts
+- [x] README with screenshots
+
+## Next
+
+- [ ] Verify recognition against real records on the Pi; tune the silence threshold
+- [ ] Measure how often AcoustID matches on real records; drop it if it never does
+- [ ] HTTPS (e.g. Caddy with a local CA) so system notifications work on phones
+- [ ] Animate a record change in 3D when a new album is recognised
+- [ ] Recently played list
+- [ ] Camera tour: cut to the next shot on a beat (level peaks)
+- [ ] More detailed cartridge model for the stylus close-up
+- [ ] Optional vinyl crackle layer
+- [ ] Production deployment: systemd unit, threaded WSGI server
+- [ ] Short video / GIF of the camera tour for the README
+- [ ] Performance check on low-end phones (shadow map size, pixel ratio)

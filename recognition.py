@@ -1,0 +1,824 @@
+"""Listening to the turntable stream: pauses, side ends and track recognition.
+
+A background thread decodes the stream with ffmpeg. Locally, on the Pi, it
+tracks the level to tell music from pauses, and recognises the run-out groove
+by its once-per-revolution click. Only while music plays, and shortly after a
+new song has started, it asks the configured recognition services in order,
+falling through to the next one when a service has no match, no quota left or
+is misconfigured.
+
+Nothing leaves the Pi unless a service is configured and music is playing.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import io
+import json
+import logging
+import math
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import wave
+from array import array
+from collections import deque
+from dataclasses import dataclass, field, asdict
+from statistics import median
+
+import requests
+
+log = logging.getLogger('vinyl.recognition')
+
+SAMPLE_RATE = 16000
+FRAME_SECONDS = 0.1
+FRAME_SAMPLES = int(SAMPLE_RATE * FRAME_SECONDS)
+BUFFER_SECONDS = 30
+USER_AGENT = os.environ.get('VINYL_USER_AGENT', 'VINYL-turntable-dashboard/1.0')
+
+
+# ── data ─────────────────────────────────────────────────────────────────────
+
+@dataclass
+class Track:
+    title: str
+    artist: str
+    album: str | None = None
+    year: str | None = None
+    duration: float | None = None      # seconds
+    offset: float | None = None        # position in the song when the snippet ended
+    cover_url: str | None = None
+    provider: str = ''
+    recognized_at: float = field(default_factory=time.time)
+
+    @property
+    def key(self) -> str:
+        return f'{self.artist}\u0000{self.title}'.casefold()
+
+    def public(self) -> dict:
+        data = asdict(self)
+        data.pop('cover_url')
+        return data
+
+
+def wav_bytes(pcm: bytes, rate: int = SAMPLE_RATE) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+def rms_dbfs(pcm: bytes) -> float:
+    samples = array('h', pcm)
+    if not samples:
+        return -120.0
+    power = sum(s * s for s in samples) / len(samples)
+    return 10 * math.log10(power / 32768 ** 2) if power else -120.0
+
+
+def parse_timecode(value: str | None) -> float | None:
+    """'01:23' or '1:02:03' → seconds."""
+    if not value:
+        return None
+    try:
+        parts = [float(p) for p in value.split(':')]
+    except ValueError:
+        return None
+    seconds = 0.0
+    for p in parts:
+        seconds = seconds * 60 + p
+    return seconds
+
+
+# ── level & run-out detection ────────────────────────────────────────────────
+
+class LevelDetector:
+    """Turns frame levels into 'track_start' and 'paused' events.
+
+    Vinyl never goes fully quiet (surface noise sits around −60…−45 dBFS), so
+    "silence" means below a threshold for a moment, not digital zero.
+    """
+
+    def __init__(self, threshold_db: float = -48.0, gap_seconds: float = 1.2,
+                 confirm_seconds: float = 2.0, pause_seconds: float = 10.0):
+        self.threshold = threshold_db
+        self.gap_frames = round(gap_seconds / FRAME_SECONDS)
+        self.confirm_frames = round(confirm_seconds / FRAME_SECONDS)
+        self.pause_frames = round(pause_seconds / FRAME_SECONDS)
+        self.quiet = 0
+        self.loud = 0
+        self.armed = True           # the first sound we hear counts as a track start
+        self.paused = True
+
+    @property
+    def silent(self) -> bool:
+        return self.quiet >= self.gap_frames
+
+    def feed(self, level_db: float) -> str | None:
+        if level_db < self.threshold:
+            self.quiet += 1
+            self.loud = 0
+            if self.quiet >= self.gap_frames:
+                self.armed = True
+            if self.quiet == self.pause_frames and not self.paused:
+                self.paused = True
+                return 'paused'
+            return None
+        self.loud += 1
+        if self.loud >= self.confirm_frames:
+            self.quiet = 0
+            if self.armed:
+                self.armed = False
+                self.paused = False
+                return 'track_start'
+        return None
+
+
+class RunoutDetector:
+    """Spots the locked run-out groove: a click repeating once per revolution.
+
+    Keeps a 10 ms peak envelope of the last 9 s (five revolutions at 33⅓) and
+    looks for clicks that repeat after exactly one revolution (1.8 s at 33⅓,
+    1.33 s at 45 rpm, ±5 %). Random crackle and the odd pair of pops that
+    happen to be 1.8 s apart don't qualify.
+    """
+    STEP = 0.01
+    WINDOWS = {33: (1.71, 1.89), 45: (1.27, 1.40)}
+
+    def __init__(self, seconds: float = 9, min_clicks: int = 4, min_share: float = 0.6):
+        self.envelope: deque[int] = deque(maxlen=round(seconds / self.STEP))
+        self.min_clicks = min_clicks      # at least this many clicks in a row, one revolution apart
+        self.min_share = min_share        # and most clicks in the window must fit that rhythm
+
+    def reset(self):
+        self.envelope.clear()
+
+    def feed(self, pcm: bytes):
+        samples = array('h', pcm)
+        step = int(SAMPLE_RATE * self.STEP)
+        for i in range(0, len(samples) - step + 1, step):
+            chunk = samples[i:i + step]
+            self.envelope.append(max(max(chunk), -min(chunk)))
+
+    def detect(self) -> int | None:
+        env = list(self.envelope)
+        n = len(env)
+        if n < self.envelope.maxlen:
+            return None
+        floor = median(env) or 1
+        loud = [v > 3 * floor for v in env]
+        # one event per click, even if it spans two 10 ms bins
+        events = [i for i in range(n) if loud[i] and (i == 0 or not loud[i - 1])]
+        if len(events) < self.min_clicks:
+            return None
+        # In a run-out groove the *next* click comes one revolution later, with
+        # nothing in between. Drum beats also repeat after 1.8 s, but there are
+        # always other beats in between, so their consecutive gaps are shorter.
+        gaps = [b - a for a, b in zip(events, events[1:])]
+        best_rpm, best = None, 0
+        for rpm, (lo, hi) in self.WINDOWS.items():
+            fitting = sorted(g for g in gaps if lo / self.STEP - 1 <= g <= hi / self.STEP + 1)
+            # the revolutions must agree with each other (turntable speed is stable)
+            steady = max((sum(1 for g in fitting if abs(g - ref) <= 2) for ref in fitting), default=0)
+            if steady > best and steady >= self.min_clicks - 1 and steady >= self.min_share * len(gaps):
+                best_rpm, best = rpm, steady
+        return best_rpm
+
+
+# ── providers ────────────────────────────────────────────────────────────────
+
+class ProviderError(Exception):
+    """Something went wrong at the service. `fatal` errors (bad key, quota) back off for hours."""
+
+    def __init__(self, message: str, fatal: bool = False):
+        super().__init__(message)
+        self.fatal = fatal
+
+
+def http_error(err: requests.HTTPError) -> ProviderError:
+    status = err.response.status_code if err.response is not None else 0
+    fatal = status in (401, 402, 403, 429)
+    return ProviderError(f'HTTP {status}', fatal=fatal)
+
+
+class Provider:
+    name = 'base'
+    label = 'Base'
+    snippet_seconds = 12
+
+    def identify(self, wav: bytes) -> Track | None:
+        raise NotImplementedError
+
+
+class AuddProvider(Provider):
+    """https://docs.audd.io — matches snippets from anywhere in a song."""
+    name, label = 'audd', 'AudD'
+    url = 'https://api.audd.io/'
+
+    def __init__(self, token: str, session: requests.Session | None = None):
+        self.token = token
+        self.http = session or requests.Session()
+
+    def identify(self, wav: bytes) -> Track | None:
+        try:
+            r = self.http.post(self.url, timeout=20,
+                               data={'api_token': self.token, 'return': 'apple_music,spotify,deezer'},
+                               files={'file': ('snippet.wav', wav, 'audio/wav')})
+            r.raise_for_status()
+        except requests.HTTPError as err:
+            raise http_error(err) from err
+        return self.parse(r.json())
+
+    @staticmethod
+    def parse(payload: dict) -> Track | None:
+        if payload.get('status') != 'success':
+            error = payload.get('error', {})
+            # 900–904: token missing/invalid, 901/902: limit reached
+            fatal = str(error.get('error_code', '')).startswith('90')
+            raise ProviderError(error.get('error_message', 'AudD-Fehler'), fatal=fatal)
+        result = payload.get('result')
+        if not result:
+            return None
+        apple = result.get('apple_music') or {}
+        spotify = result.get('spotify') or {}
+        deezer = result.get('deezer') or {}
+        duration = None
+        if apple.get('durationInMillis'):
+            duration = apple['durationInMillis'] / 1000
+        elif spotify.get('duration_ms'):
+            duration = spotify['duration_ms'] / 1000
+        elif deezer.get('duration'):
+            duration = float(deezer['duration'])
+        cover = None
+        if apple.get('artwork', {}).get('url'):
+            cover = apple['artwork']['url'].replace('{w}', '600').replace('{h}', '600')
+        elif spotify.get('album', {}).get('images'):
+            cover = spotify['album']['images'][0]['url']
+        elif deezer.get('album', {}).get('cover_xl'):
+            cover = deezer['album']['cover_xl']
+        return Track(
+            title=result.get('title', ''), artist=result.get('artist', ''),
+            album=result.get('album') or None,
+            year=(result.get('release_date') or '')[:4] or None,
+            duration=duration, offset=parse_timecode(result.get('timecode')),
+            cover_url=cover, provider='AudD',
+        )
+
+
+class AcrCloudProvider(Provider):
+    """https://docs.acrcloud.com — identify API with HMAC-signed requests."""
+    name, label = 'acrcloud', 'ACRCloud'
+
+    def __init__(self, host: str, key: str, secret: str, session: requests.Session | None = None):
+        self.url = f'https://{host.removeprefix("https://").rstrip("/")}/v1/identify'
+        self.key, self.secret = key, secret
+        self.http = session or requests.Session()
+
+    def sign(self, timestamp: str) -> str:
+        message = '\n'.join(['POST', '/v1/identify', self.key, 'audio', '1', timestamp])
+        digest = hmac.new(self.secret.encode(), message.encode(), hashlib.sha1).digest()
+        return base64.b64encode(digest).decode()
+
+    def identify(self, wav: bytes) -> Track | None:
+        ts = str(int(time.time()))
+        try:
+            r = self.http.post(self.url, timeout=20, files={'sample': ('snippet.wav', wav, 'audio/wav')}, data={
+                'access_key': self.key, 'sample_bytes': str(len(wav)), 'timestamp': ts,
+                'signature': self.sign(ts), 'data_type': 'audio', 'signature_version': '1',
+            })
+            r.raise_for_status()
+        except requests.HTTPError as err:
+            raise http_error(err) from err
+        return self.parse(r.json())
+
+    @staticmethod
+    def parse(payload: dict) -> Track | None:
+        status = payload.get('status', {})
+        code = status.get('code')
+        if code == 1001:                       # no result
+            return None
+        if code != 0:
+            # 3001 missing key, 3003 limit exceeded, 3014 invalid signature, 3015 quota
+            raise ProviderError(status.get('msg', 'ACRCloud-Fehler'), fatal=str(code).startswith('30'))
+        music = (payload.get('metadata', {}).get('music') or [None])[0]
+        if not music:
+            return None
+        deezer_album = (music.get('external_metadata', {}).get('deezer') or {}).get('album', {}).get('id')
+        return Track(
+            title=music.get('title', ''),
+            artist=', '.join(a['name'] for a in music.get('artists', []) if a.get('name')),
+            album=(music.get('album') or {}).get('name'),
+            year=(music.get('release_date') or '')[:4] or None,
+            duration=(music.get('duration_ms') or 0) / 1000 or None,
+            offset=(music.get('play_offset_ms') or 0) / 1000 or None,
+            cover_url=f'https://api.deezer.com/album/{deezer_album}/image?size=xl' if deezer_album else None,
+            provider='ACRCloud',
+        )
+
+
+class AcoustidProvider(Provider):
+    """https://acoustid.org/webservice — free, open, but built for whole files.
+
+    The server only compares fingerprints whose track length is within
+    ±30 s of the length we send, and we don't know the length of a song we
+    are hearing for the first time. So we try a few typical lengths. This is
+    experimental: it works best right after a song starts, which is exactly
+    when we capture.
+    """
+    name, label = 'acoustid', 'AcoustID'
+    snippet_seconds = 30
+    url = 'https://api.acoustid.org/v2/lookup'
+    guesses = (180, 240, 300, 360, 420)       # with ±30 s this covers 2:30 – 7:30
+
+    def __init__(self, key: str, fpcalc: str | None = None, session: requests.Session | None = None):
+        self.key = key
+        self.fpcalc = fpcalc or shutil.which('fpcalc')
+        self.http = session or requests.Session()
+
+    def fingerprint(self, wav: bytes) -> str:
+        if not self.fpcalc:
+            raise ProviderError('fpcalc fehlt (Paket libchromaprint-tools)', fatal=True)
+        with tempfile.NamedTemporaryFile(suffix='.wav') as f:
+            f.write(wav)
+            f.flush()
+            out = subprocess.run([self.fpcalc, '-json', '-length', str(self.snippet_seconds), f.name],
+                                 capture_output=True, text=True, timeout=30)
+        # fpcalc exits non-zero on a harmless "end of file" decode warning while still
+        # printing a valid fingerprint, so trust the output rather than the exit code
+        try:
+            return json.loads(out.stdout)['fingerprint']
+        except (ValueError, KeyError):
+            raise ProviderError(f'fpcalc konnte den Ausschnitt nicht lesen: {out.stderr.strip()[:120]}')
+
+    def identify(self, wav: bytes) -> Track | None:
+        fingerprint = self.fingerprint(wav)
+        for i, duration in enumerate(self.guesses):
+            if i:
+                time.sleep(0.35)               # AcoustID allows 3 requests per second
+            try:
+                r = self.http.post(self.url, timeout=15, data={
+                    'client': self.key, 'duration': duration, 'fingerprint': fingerprint,
+                    'maxdurationdiff': 30, 'meta': 'recordings releasegroups compress',
+                })
+                r.raise_for_status()
+            except requests.HTTPError as err:
+                raise http_error(err) from err
+            track = self.parse(r.json())
+            if track:
+                return track
+        return None
+
+    @staticmethod
+    def parse(payload: dict, min_score: float = 0.5) -> Track | None:
+        if payload.get('status') != 'ok':
+            error = payload.get('error', {})
+            # code 4: invalid API key
+            raise ProviderError(error.get('message', 'AcoustID-Fehler'), fatal=error.get('code') == 4)
+        for result in sorted(payload.get('results', []), key=lambda r: -r.get('score', 0)):
+            if result.get('score', 0) < min_score:
+                break
+            for rec in result.get('recordings', []):
+                if not rec.get('title'):
+                    continue
+                artists = rec.get('artists', [])
+                artist = ''.join(a.get('name', '') + a.get('joinphrase', '') for a in artists)
+                groups = rec.get('releasegroups', [])
+                album = next((g for g in groups if g.get('type') == 'Album'), groups[0] if groups else {})
+                return Track(title=rec['title'], artist=artist, album=album.get('title'),
+                             duration=rec.get('duration'), provider='AcoustID')
+        return None
+
+
+class DemoProvider(Provider):
+    """Offline stand-in so the UI can be developed without an account."""
+    name, label = 'demo', 'Demo'
+    cover = (b'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">'
+             b'<rect width="600" height="600" fill="#1d3b4a"/>'
+             b'<circle cx="300" cy="300" r="230" fill="none" stroke="#e8b04a" stroke-width="40"/>'
+             b'<circle cx="300" cy="300" r="140" fill="#c4452f"/>'
+             b'<rect x="60" y="470" width="480" height="40" fill="#f2e6cf"/></svg>', 'image/svg+xml')
+
+    def identify(self, wav: bytes) -> Track | None:
+        return Track(title='Night Groove', artist='The Demo Ensemble', album='Side A Sessions',
+                     year='1977', duration=240, provider='Demo')
+
+
+def build_providers(store, env=os.environ) -> list[Provider]:
+    """Enabled, fully configured providers in the order chosen in the settings."""
+    if env.get('VINYL_RECOGNITION', '').strip().lower() == 'demo':
+        return [DemoProvider()]
+    built = []
+    for entry in store.providers():
+        if not entry['enabled']:
+            continue
+        pid = entry['id']
+        if pid == 'audd' and store.get('audd_token'):
+            built.append(AuddProvider(store.get('audd_token')))
+        elif pid == 'acrcloud' and all(store.get(k) for k in ('acrcloud_host', 'acrcloud_key', 'acrcloud_secret')):
+            built.append(AcrCloudProvider(store.get('acrcloud_host'), store.get('acrcloud_key'), store.get('acrcloud_secret')))
+        elif pid == 'acoustid' and store.get('acoustid_key'):
+            built.append(AcoustidProvider(store.get('acoustid_key')))
+    return built
+
+
+class ProviderChain:
+    """Asks providers in order. Errors put a provider on hold so the next one takes over."""
+    HOLD_FATAL = 6 * 3600
+    HOLD_TRANSIENT = 10 * 60
+
+    def __init__(self, providers: list[Provider], on_request=None, clock=time.time):
+        self.providers = providers
+        self.on_request = on_request
+        self.clock = clock
+        self.hold: dict[str, float] = {}
+        self.errors: dict[str, str] = {}
+
+    @property
+    def snippet_seconds(self) -> int:
+        ready = self.ready()
+        return ready[0].snippet_seconds if ready else 12
+
+    def ready(self) -> list[Provider]:
+        now = self.clock()
+        return [p for p in self.providers if self.hold.get(p.name, 0) <= now]
+
+    def identify(self, pcm: bytes) -> Track | None:
+        """pcm: the most recent audio; each provider gets the tail it wants."""
+        failures = 0
+        for provider in self.ready():
+            snippet = pcm[-provider.snippet_seconds * SAMPLE_RATE * 2:]
+            if self.on_request:
+                self.on_request(provider.name)
+            try:
+                track = provider.identify(wav_bytes(snippet))
+            except ProviderError as err:
+                self._fail(provider, str(err), err.fatal)
+                failures += 1
+                continue
+            except (requests.RequestException, ValueError, OSError, subprocess.SubprocessError) as err:
+                self._fail(provider, str(err)[:160], False)
+                failures += 1
+                continue
+            self.errors.pop(provider.name, None)
+            if track:
+                return track
+            log.info('%s: no match', provider.label)
+        if failures and failures == len(self.providers):
+            raise ProviderError('Alle Erkennungsdienste melden Fehler')
+        return None
+
+    def _fail(self, provider: Provider, message: str, fatal: bool):
+        log.warning('%s failed: %s', provider.label, message)
+        self.errors[provider.name] = message
+        self.hold[provider.name] = self.clock() + (self.HOLD_FATAL if fatal else self.HOLD_TRANSIENT)
+
+    def status(self) -> list[dict]:
+        now = self.clock()
+        return [{'id': p.name, 'label': p.label,
+                 'on_hold_until': self.hold[p.name] if self.hold.get(p.name, 0) > now else None,
+                 'error': self.errors.get(p.name)} for p in self.providers]
+
+
+# ── cover art ────────────────────────────────────────────────────────────────
+
+def _same_artist(a: str, b: str) -> bool:
+    a, b = a.casefold(), b.casefold()
+    return bool(a and b) and (a in b or b in a)
+
+
+def _deezer_cover(track: Track, http: requests.Session) -> str | None:
+    # Deezer's advanced syntax (artist:"…") returns nothing, so search plainly and check the artist
+    r = http.get('https://api.deezer.com/search', timeout=8,
+                 params={'q': f'{track.artist} {track.title}', 'limit': 5})
+    r.raise_for_status()
+    for hit in r.json().get('data') or []:
+        if _same_artist(hit.get('artist', {}).get('name', ''), track.artist):
+            return hit.get('album', {}).get('cover_xl')
+    return None
+
+
+def _itunes_cover(track: Track, http: requests.Session) -> str | None:
+    r = http.get('https://itunes.apple.com/search', timeout=8, params={
+        'term': f'{track.artist} {track.title}', 'media': 'music', 'entity': 'song', 'limit': 1})
+    r.raise_for_status()
+    hits = r.json().get('results') or []
+    art = hits[0].get('artworkUrl100') if hits else None
+    return art.replace('100x100bb', '600x600bb') if art else None
+
+
+def _musicbrainz_cover(track: Track, http: requests.Session) -> str | None:
+    if not track.album:
+        return None
+    r = http.get('https://musicbrainz.org/ws/2/release-group/', timeout=8, headers={'User-Agent': USER_AGENT},
+                 params={'fmt': 'json', 'limit': 1,
+                         'query': f'releasegroup:"{track.album}" AND artist:"{track.artist}"'})
+    r.raise_for_status()
+    groups = r.json().get('release-groups', [])
+    if groups and groups[0].get('score', 0) >= 85:
+        return f'https://coverartarchive.org/release-group/{groups[0]["id"]}/front-500'
+    return None
+
+
+COVER_SOURCES = (_deezer_cover, _itunes_cover, _musicbrainz_cover)
+
+
+def find_cover(track: Track, http: requests.Session) -> tuple[bytes, str] | None:
+    """Cover from the recognition service, else Deezer, iTunes, MusicBrainz – first one that works."""
+    def candidates():
+        if track.cover_url:
+            yield 'provider', track.cover_url
+        for source in COVER_SOURCES:
+            try:
+                url = source(track, http)
+            except (requests.RequestException, ValueError, KeyError, IndexError) as err:
+                log.info('Cover lookup via %s failed: %s', source.__name__, err)
+                continue
+            if url:
+                yield source.__name__, url
+
+    for source, url in candidates():
+        try:
+            r = http.get(url, timeout=10, headers={'User-Agent': USER_AGENT})
+            r.raise_for_status()
+        except requests.RequestException as err:
+            log.info('Cover download from %s failed: %s', source, err)
+            continue
+        ctype = r.headers.get('Content-Type', 'image/jpeg').split(';')[0]
+        if ctype.startswith('image/') and 0 < len(r.content) < 5_000_000:
+            log.info('Cover for %s – %s from %s', track.artist, track.title, source)
+            return r.content, ctype
+    log.info('No cover found for %s – %s', track.artist, track.title)
+    return None
+
+
+# ── scheduling ───────────────────────────────────────────────────────────────
+
+class Scheduler:
+    """Decides when to ask the providers. Pure logic, driven by a clock."""
+
+    def __init__(self, min_interval: float = 30, retry_delays: tuple[float, ...] = (45, 90, 180),
+                 recheck: float = 180, end_margin: float = 8):
+        self.min_interval = min_interval
+        self.retry_delays = retry_delays
+        self.recheck = recheck
+        self.end_margin = end_margin
+        self.due: float | None = None
+        self.last_request = -math.inf
+        self.misses = 0
+
+    def track_started(self, now: float, snippet_seconds: float = 12):
+        self.misses = 0
+        self.due = now + snippet_seconds + 1
+
+    def stopped(self):
+        self.due = None
+
+    def should_request(self, now: float) -> bool:
+        return self.due is not None and now >= self.due and now - self.last_request >= self.min_interval
+
+    def requested(self, now: float):
+        self.last_request = now
+        self.due = None
+
+    def result(self, now: float, track: Track | None):
+        if track is None:
+            # unknown pressing: retry a few times, then wait for the next gap
+            self.due = now + self.retry_delays[self.misses] if self.misses < len(self.retry_delays) else None
+            self.misses += 1
+            return
+        self.misses = 0
+        if track.duration and track.offset is not None and track.duration > track.offset:
+            self.due = now + (track.duration - track.offset) + self.end_margin
+        else:
+            self.due = now + self.recheck
+
+    def failed(self, now: float):
+        self.due = now + self.retry_delays[-1]
+
+
+# ── service ──────────────────────────────────────────────────────────────────
+
+class TurntableListener:
+    """Background listener. `source` is what the turntable is doing:
+    starting | music | paused | side_end | offline."""
+
+    def __init__(self, source: str, *, loop_file: bool = False, ffmpeg: str | None = None,
+                 threshold_db: float = -48.0, providers: list[Provider] | None = None,
+                 on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None):
+        self.stream_url = source
+        self.state_dir = state_dir
+        self.loop_file = loop_file
+        self.ffmpeg = ffmpeg or shutil.which('ffmpeg')
+        self.detector = LevelDetector(threshold_db=threshold_db)
+        self.runout = RunoutDetector()
+        self.scheduler = scheduler or Scheduler()
+        self.on_request = on_request
+        self.chain = ProviderChain(providers or [], on_request)
+        self.http = requests.Session()
+        self.buffer: deque[bytes] = deque(maxlen=round(BUFFER_SECONDS / FRAME_SECONDS))
+        self.levels: deque[float] = deque(maxlen=10)
+        self.lock = threading.Lock()
+        self.source = 'starting'
+        self.rpm: int | None = None
+        self.track: Track | None = None
+        self.cover: tuple[bytes, str] | None = None
+        self.identifying = False
+        self.error: str | None = None
+        self.track_started_at: float | None = None
+        self._frames = 0
+        self._stop = threading.Event()
+        self._restore()
+
+    # ── last track survives restarts ─────────────────────────────────────────
+    RESTORE_MAX_AGE = 30 * 60
+
+    def _state_paths(self):
+        base = os.fspath(self.state_dir)
+        return os.path.join(base, 'nowplaying.json'), os.path.join(base, 'cover.bin')
+
+    def _persist(self):
+        if not self.state_dir:
+            return
+        meta_path, cover_path = self._state_paths()
+        try:
+            os.makedirs(self.state_dir, exist_ok=True)
+            with self.lock:
+                track, cover = self.track, self.cover
+            meta = {'track': asdict(track) if track else None, 'cover_type': cover[1] if cover else None}
+            with open(meta_path + '.tmp', 'w') as f:
+                json.dump(meta, f)
+            os.replace(meta_path + '.tmp', meta_path)
+            if cover:
+                with open(cover_path, 'wb') as f:
+                    f.write(cover[0])
+        except OSError as err:
+            log.warning('Could not save the current track: %s', err)
+
+    def _restore(self):
+        if not self.state_dir:
+            return
+        meta_path, cover_path = self._state_paths()
+        try:
+            with open(meta_path) as f:
+                meta = json.load(f)
+            data = meta.get('track')
+            if not data or time.time() - data.get('recognized_at', 0) > self.RESTORE_MAX_AGE:
+                return
+            self.track = Track(**data)
+            if meta.get('cover_type'):
+                with open(cover_path, 'rb') as f:
+                    self.cover = (f.read(), meta['cover_type'])
+        except (OSError, ValueError, TypeError):
+            pass
+
+    # ── configuration (called from the settings page) ─────────────────────────
+    def configure(self, providers: list[Provider], threshold_db: float):
+        with self.lock:
+            self.chain = ProviderChain(providers, self.on_request)
+            self.detector.threshold = threshold_db
+            self.error = None
+            if providers and self.source == 'music' and not self.track:
+                # newly configured: identify the song that is already playing
+                self.scheduler.track_started(time.monotonic(), self.chain.snippet_seconds)
+
+    # ── public, thread-safe snapshots ─────────────────────────────────────────
+    def snapshot(self) -> dict:
+        with self.lock:
+            level = round(10 * math.log10(sum(10 ** (l / 10) for l in self.levels) / len(self.levels)), 1) \
+                if self.levels else None
+            track = self.track.public() if self.track else None
+            if track and self.cover:
+                track['cover'] = f'api/cover?v={int(self.track.recognized_at)}'
+            if not self.chain.providers:
+                state = 'off'
+            elif self.identifying:
+                state = 'identifying'
+            elif self.source == 'music':
+                state = 'listening'
+            else:
+                state = 'idle'        # paused, side end, offline: nothing is sent
+            return {
+                'source': self.source, 'rpm': self.rpm, 'level': level,
+                'recognition': {'state': state, 'track': track, 'error': self.error,
+                                'providers': self.chain.status()},
+            }
+
+    def cover_image(self) -> tuple[bytes, str] | None:
+        with self.lock:
+            return self.cover
+
+    # ── thread ───────────────────────────────────────────────────────────────
+    def start(self):
+        if not self.ffmpeg:
+            log.error('ffmpeg not found; pause, side-end and track recognition are unavailable')
+            self._set(source='offline', error='ffmpeg nicht gefunden')
+            return
+        threading.Thread(target=self._run, name='vinyl-listener', daemon=True).start()
+
+    def stop(self):
+        self._stop.set()
+
+    def _set(self, **values):
+        with self.lock:
+            for k, v in values.items():
+                setattr(self, k, v)
+
+    def _command(self) -> list[str]:
+        cmd = [self.ffmpeg, '-nostdin', '-loglevel', 'error']
+        if self.loop_file:
+            cmd += ['-re', '-stream_loop', '-1']
+        else:
+            cmd += ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '10']
+        return cmd + ['-i', self.stream_url, '-vn', '-ac', '1', '-ar', str(SAMPLE_RATE), '-f', 's16le', '-']
+
+    def _run(self):
+        backoff = 2
+        while not self._stop.is_set():
+            try:
+                with subprocess.Popen(self._command(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+                    frame_bytes = FRAME_SAMPLES * 2
+                    while not self._stop.is_set():
+                        chunk = proc.stdout.read(frame_bytes)
+                        if len(chunk) < frame_bytes:
+                            break
+                        backoff = 2
+                        self.on_frame(chunk, time.monotonic())
+                    proc.terminate()
+            except OSError as err:
+                log.warning('ffmpeg failed: %s', err)
+            if self._stop.is_set():
+                return
+            self._set(source='offline', rpm=None)
+            self.scheduler.stopped()
+            self._stop.wait(backoff)
+            backoff = min(backoff * 2, 60)
+
+    def on_frame(self, pcm: bytes, now: float):
+        level = rms_dbfs(pcm)
+        self.buffer.append(pcm)
+        with self.lock:
+            self.levels.append(level)
+        event = self.detector.feed(level)
+
+        if event == 'track_start':
+            self.runout.reset()
+            self.track_started_at = now
+            self.scheduler.track_started(now, self.chain.snippet_seconds)
+            self._set(source='music', rpm=None)
+        elif event == 'paused':
+            self.scheduler.stopped()
+            self._set(source='paused')
+        elif self.source in ('starting', 'offline') and self.detector.quiet >= self.detector.pause_frames:
+            self._set(source='paused')
+
+        # The run-out click only matters while it's quiet; check once a second.
+        if self.detector.silent:
+            self.runout.feed(pcm)
+            self._frames += 1
+            if self._frames % 10 == 0 and self.source != 'side_end':
+                rpm = self.runout.detect()
+                if rpm:
+                    self.scheduler.stopped()
+                    self._set(source='side_end', rpm=rpm)
+        else:
+            self._frames = 0
+
+        # Never ask a service during a pause or between songs.
+        if (self.source == 'music' and not self.detector.silent and not self.identifying
+                and self.chain.ready() and self.scheduler.should_request(now)):
+            self.scheduler.requested(now)
+            elapsed = now - self.track_started_at if self.track_started_at else None
+            self.identifying = True
+            threading.Thread(target=self._identify, args=(b''.join(self.buffer), elapsed), daemon=True).start()
+
+    def _identify(self, pcm: bytes, elapsed: float | None):
+        try:
+            track = self.chain.identify(pcm)
+        except Exception as err:      # provider/network errors must never kill the listener
+            log.warning('Recognition failed: %s', err)
+            self.scheduler.failed(time.monotonic())
+            self._set(error=str(err)[:200], identifying=False)
+            return
+        if track and track.offset is None and elapsed is not None:
+            # we captured right after the gap, so the song position is roughly known
+            track.offset = elapsed
+        self.scheduler.result(time.monotonic(), track)
+        if track is None:
+            self._set(error=None, identifying=False)
+        elif self.track and track.key == self.track.key:
+            # same song confirmed: keep track and cover, refresh the timing
+            with self.lock:
+                self.track.duration, self.track.offset = track.duration, track.offset
+                self.error, self.identifying = None, False
+        else:
+            cover = DemoProvider.cover if track.provider == 'Demo' else find_cover(track, self.http)
+            self._set(track=track, cover=cover, error=None, identifying=False)
+            self._persist()
+            log.info('Now playing: %s – %s (%s)', track.artist, track.title, track.provider)

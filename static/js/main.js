@@ -1,0 +1,247 @@
+import { createPlayer } from './dashboard/player.js';
+import { createVuMeter } from './dashboard/vu.js';
+import { startStatusPolling } from './dashboard/status.js';
+import { announceSideEnd } from './dashboard/notify.js';
+
+const $ = sel => document.querySelector(sel);
+
+// ── player ───────────────────────────────────────────────────────────────────
+const playButton = $('#play');
+const playerStatus = $('#player-status');
+let turntable = null;
+const stage = $('#stage');
+let source = 'starting';   // what the real turntable does, as heard by the Pi
+
+/**
+ * The 3D deck mirrors the real turntable when the Pi can tell what it is doing.
+ * Without that (no ffmpeg, stream offline) it simply follows this browser's playback.
+ */
+function syncTurntable() {
+  const known = { music: 'play', paused: 'stop', side_end: 'side_end' }[source];
+  turntable?.setMode(known ?? (player.playing ? 'play' : 'stop'));
+}
+
+const messages = { loading: 'Verbinde …', playing: 'Live verbunden', paused: 'Bereit', error: 'Fehler' };
+const player = createPlayer($('#audio'), {
+  onState(state, detail) {
+    document.body.dataset.player = state;
+    playButton.setAttribute('aria-pressed', String(state === 'playing' || state === 'loading'));
+    playButton.setAttribute('aria-label', state === 'playing' ? 'Stream pausieren' : 'Stream abspielen');
+    playerStatus.textContent = state === 'error' ? `${messages.error}: ${detail}` : messages[state];
+    syncTurntable();
+  },
+});
+playButton.addEventListener('click', () => player.toggle());
+$('#volume').addEventListener('input', e => player.setVolume(Number(e.target.value)));
+
+// ── VU meters ────────────────────────────────────────────────────────────────
+const meters = [createVuMeter($('#vu-left'), 'L'), createVuMeter($('#vu-right'), 'R')];
+let lastFrame = performance.now();
+(function animateMeters(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const levels = player.levels();
+  meters.forEach((m, i) => m.update(levels?.[i].rms ?? 0, levels?.[i].peak ?? 0, dt, now));
+  requestAnimationFrame(animateMeters);
+})(lastFrame);
+
+// ── status & now playing ─────────────────────────────────────────────────────
+const badge = $('#on-air');
+const recognitionChip = $('#recognition');
+const coverWrap = $('#np-cover-wrap'), coverImg = $('#np-cover');
+const label = { subtitle: null, image: null };
+let coverUrl = null;
+
+const idleText = {
+  paused: 'Erkennung pausiert – Plattenspieler steht',
+  side_end: 'Erkennung pausiert – Seite zu Ende',
+  offline: 'Erkennung wartet auf den Stream',
+  starting: 'Erkennung startet …',
+};
+const sideEndBanner = $('#side-end');
+$('#side-end-close').addEventListener('click', () => { sideEndBanner.hidden = true; });
+
+async function showCover(url) {
+  if (url === coverUrl) return;
+  coverUrl = url;
+  if (!url) {
+    coverWrap.hidden = true;
+    label.image = null;
+    turntable?.setLabel(label);
+    return;
+  }
+  const img = new Image();
+  img.src = url;
+  try { await img.decode(); } catch { return; }
+  if (url !== coverUrl) return;   // a newer track arrived while loading
+  coverImg.src = url;
+  coverWrap.hidden = false;
+  label.image = img;
+  turntable?.setLabel(label);
+}
+
+startStatusPolling({
+  onUpdate(s) {
+    const live = Boolean(s?.stream);
+    badge.dataset.live = s ? live : 'error';
+    badge.lastChild.textContent = s ? (live ? 'On Air' : 'Offline') : 'Keine Verbindung';
+
+    const r = s?.recognition, track = r?.track;
+    $('#now-title').textContent = track?.title || s?.title || (live ? 'Live vom Plattenspieler' : 'Gerade läuft nichts');
+    $('#now-meta').textContent = track ? [track.artist, track.album, track.year].filter(Boolean).join(' · ') : '';
+    showCover(track?.cover ?? null);
+    // music-video caption during the camera tour
+    $('#caption-artist').textContent = track?.artist ?? s?.station ?? '';
+    $('#caption-title').textContent = track?.title ?? (live ? 'Live vom Plattenspieler' : '');
+    $('#caption').classList.toggle('show', Boolean(track || live));
+
+    const previous = source;
+    source = s?.turntable?.source ?? 'offline';
+    if (source !== previous) {
+      syncTurntable();
+      if (source === 'side_end') {
+        const rpm = s.turntable.rpm === 45 ? '45' : '33⅓';
+        $('#side-end-text').textContent = track
+          ? `Zuletzt lief „${track.title}“ von ${track.artist}. Die Nadel dreht in der Auslaufrille (${rpm}).`
+          : `Die Nadel dreht in der Auslaufrille (${rpm}). Zeit zum Umdrehen.`;
+        sideEndBanner.hidden = false;
+        if (previous !== 'starting') announceSideEnd(track);
+      } else {
+        sideEndBanner.hidden = true;
+      }
+    }
+    document.title = source === 'side_end' ? '● Seite zu Ende · VINYL' : `VINYL · ${s?.station ?? ''}`;
+
+    const state = r && r.state !== 'off' ? (r.error ? 'error' : r.state) : null;
+    recognitionChip.hidden = !state;
+    if (state) {
+      recognitionChip.dataset.state = state === 'idle' ? 'paused' : state;
+      recognitionChip.textContent =
+        state === 'error' ? `Titelerkennung: ${r.error}`
+        : state === 'identifying' ? 'Erkenne Titel …'
+        : state === 'idle' ? idleText[source] ?? 'Erkennung pausiert'
+        : track ? `Erkannt über ${track.provider}` : 'Erkennung hört mit';
+    }
+
+    if (s && s.station !== label.subtitle) {
+      label.subtitle = s.station;
+      turntable?.setLabel(label);
+    }
+  },
+});
+
+// ── fullscreen: only the stage, title included ──────────────────────────────
+const fullscreenButton = $('#fullscreen');
+const nativeFullscreen = Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+let idleTimer = 0;
+
+function setFullscreenState(on) {
+  stage.dataset.fullscreen = on;
+  fullscreenButton.setAttribute('aria-pressed', String(on));
+  fullscreenButton.setAttribute('aria-label', on ? 'Vollbild beenden' : 'Vollbild');
+  fullscreenButton.title = on ? 'Vollbild beenden (Esc)' : 'Vollbild (F)';
+  if (on) stage.focus({ preventScroll: true });
+  wake();
+}
+
+// iPhone Safari (and some embedded browsers) refuse element fullscreen: fill the window instead
+function togglePseudoFullscreen(on = !stage.classList.contains('pseudo-fullscreen')) {
+  stage.classList.toggle('pseudo-fullscreen', on);
+  setFullscreenState(on);
+}
+
+async function toggleFullscreen() {
+  if (stage.classList.contains('pseudo-fullscreen')) return togglePseudoFullscreen(false);
+  if (!nativeFullscreen) return togglePseudoFullscreen(true);
+  if (fullscreenElement()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  try {
+    await (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage);
+  } catch {
+    togglePseudoFullscreen(true);
+  }
+}
+
+const onFullscreenChange = () => setFullscreenState(fullscreenElement() === stage);
+document.addEventListener('fullscreenchange', onFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+fullscreenButton.addEventListener('click', toggleFullscreen);
+
+// hide controls and cursor after a few quiet seconds in fullscreen
+function wake() {
+  stage.dataset.idle = 'false';
+  clearTimeout(idleTimer);
+  if (stage.dataset.fullscreen === 'true') idleTimer = setTimeout(() => { stage.dataset.idle = 'true'; }, 3000);
+}
+['pointermove', 'pointerdown', 'keydown'].forEach(type => stage.addEventListener(type, wake));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && stage.classList.contains('pseudo-fullscreen')) togglePseudoFullscreen(false);
+});
+
+// ── settings dialog (the stream and the deck keep running underneath) ───────
+const settingsDialog = $('#settings-dialog');
+let settingsUi = null;
+$('#open-settings').addEventListener('click', async e => {
+  e.preventDefault();
+  if (!settingsUi) {
+    const { initSettings } = await import('./settings.js');
+    settingsUi = initSettings({ isActive: () => settingsDialog.open });
+  } else {
+    settingsUi.refresh();
+  }
+  settingsDialog.showModal();
+});
+const closeSettings = () => {
+  if (settingsUi?.isDirty() && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
+  settingsUi?.discard();
+  settingsDialog.close();
+  return true;
+};
+$('#close-settings').addEventListener('click', closeSettings);
+settingsDialog.addEventListener('cancel', e => {   // Escape key
+  e.preventDefault();
+  closeSettings();
+});
+settingsDialog.addEventListener('click', e => {    // click on the backdrop
+  if (e.target === settingsDialog) closeSettings();
+});
+
+// ── clock ────────────────────────────────────────────────────────────────────
+const clock = $('#clock');
+const tickClock = () => {
+  clock.textContent = new Date().toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+tickClock();
+setInterval(tickClock, 10000);
+
+// ── 3D turntable (loaded last; the dashboard works without WebGL) ────────────
+const tourButton = $('#tour');
+import('./turntable/index.js')
+  .then(({ createTurntable }) => {
+    turntable = createTurntable(stage, {
+      stationName: 'VINYL',
+      onToggle: () => player.toggle(),
+      onTourChange: touring => {
+        stage.dataset.tour = touring;
+        tourButton.setAttribute('aria-pressed', String(touring));
+        tourButton.textContent = touring ? 'Fahrt beenden' : 'Kamerafahrt';
+        if (touring) stage.focus({ preventScroll: true });   // so Escape ends it
+      },
+    });
+    tourButton.addEventListener('click', () => turntable.toggleTour());
+    stage.addEventListener('keydown', e => {
+      if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    });
+    if (label.subtitle || label.image) turntable.setLabel(label);
+    syncTurntable();
+    stage.dataset.ready = 'true';
+    $('#closeup').addEventListener('click', () => turntable.toggleCloseup());
+    stage.addEventListener('keydown', e => {
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); player.toggle(); }
+    });
+  })
+  .catch(err => {
+    console.error(err);
+    stage.dataset.ready = 'failed';
+    $('#stage-message').textContent = '3D-Ansicht nicht verfügbar – der Stream funktioniert trotzdem.';
+  });

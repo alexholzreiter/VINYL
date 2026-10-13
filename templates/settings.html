@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0b0d">
+  <title>Einstellungen · VINYL</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body class="settings-body">
+  <header class="masthead">
+    <div class="brand">
+      <a class="wordmark" href="{{ url_for('home') }}">VINYL</a>
+      <span class="tagline">Einstellungen</span>
+    </div>
+    <div class="masthead-right">
+      <a class="ghost-button" href="{{ url_for('home') }}">← Zum Plattenspieler</a>
+    </div>
+  </header>
+
+  <main class="page settings">
+    {% include "_settings_panel.html" %}
+  </main>
+
+  <script type="module">
+    import { initSettings } from "{{ url_for('static', filename='js/settings.js') }}";
+    initSettings();
+  </script>
+</body>
+</html>
