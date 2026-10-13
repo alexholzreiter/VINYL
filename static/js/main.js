@@ -34,7 +34,7 @@ const player = createPlayer($('#audio'), {
     document.body.dataset.player = state;
     playButton.setAttribute('aria-pressed', String(state === 'playing' || state === 'loading'));
     playButton.setAttribute('aria-label', state === 'playing' ? 'Stream pausieren' : 'Stream abspielen');
-    playerStatus.textContent = state === 'error' ? `${messages.error}: ${detail}` : messages[state];
+    playerStatus.textContent = state === 'error' ? `${messages.error}: ${detail}` : detail ? `${detail} …` : messages[state];
     syncTurntable();
   },
 });
@@ -99,8 +99,21 @@ const collection = createCollection(document.querySelector('.collection'), {
 });
 let lastRecognised = null;
 
+// a new version on the Pi: reload when nothing is playing, otherwise offer it
+let version = null;
+function checkVersion(next) {
+  if (!next) return;
+  if (version && next !== version) {
+    if (!player.playing) location.reload();
+    else $('#update-hint').hidden = false;
+  }
+  version ??= next;
+}
+$('#update-reload').addEventListener('click', () => location.reload());
+
 startStatusPolling({
   onUpdate(s) {
+    checkVersion(s?.version);
     const live = Boolean(s?.stream);
     badge.dataset.live = s ? live : 'error';
     badge.lastChild.textContent = s ? (live ? 'On Air' : 'Offline') : 'Keine Verbindung';

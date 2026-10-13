@@ -573,7 +573,7 @@ def find_cover(track: Track, http: requests.Session) -> tuple[bytes, str] | None
 class Scheduler:
     """Decides when to ask the providers. Pure logic, driven by a clock."""
 
-    def __init__(self, min_interval: float = 30, retry_delays: tuple[float, ...] = (45, 90, 180),
+    def __init__(self, min_interval: float = 30, retry_delays: tuple[float, ...] = (30, 60, 120),
                  recheck: float = 180, end_margin: float = 8):
         self.min_interval = min_interval
         self.retry_delays = retry_delays
@@ -599,8 +599,10 @@ class Scheduler:
 
     def result(self, now: float, track: Track | None):
         if track is None:
-            # unknown pressing: retry a few times, then wait for the next gap
-            self.due = now + self.retry_delays[self.misses] if self.misses < len(self.retry_delays) else None
+            # not found: retry soon, then keep checking every few minutes, because on records
+            # whose songs run into each other there is no gap to tell us a new song began
+            delay = self.retry_delays[self.misses] if self.misses < len(self.retry_delays) else self.recheck
+            self.due = now + delay
             self.misses += 1
             return
         self.misses = 0

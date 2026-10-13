@@ -150,6 +150,11 @@
     </div>
   </dialog>
 
+  <div id="update-hint" class="update-hint" role="status" hidden>
+    Neue Version auf dem Pi
+    <button id="update-reload" class="ghost-button" type="button">Neu laden</button>
+  </div>
+
   <footer class="footer">VINYL · Open-Source-Dashboard für deinen Plattenspieler-Stream</footer>
 
   <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>

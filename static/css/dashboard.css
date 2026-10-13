@@ -537,6 +537,14 @@ a.ghost-button { text-decoration: none; display: inline-flex; align-items: cente
 }
 body:has(.settings-dialog[open]) { overflow: hidden; }
 
+.update-hint {
+  position: fixed; right: 20px; bottom: 20px; z-index: 40;
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px;
+  border-radius: 99px; font-size: 13px; color: #cfcac2;
+  background: rgba(24, 24, 28, .92); backdrop-filter: blur(10px);
+  border: 1px solid var(--line-strong); box-shadow: 0 16px 40px rgba(0, 0, 0, .6);
+}
+
 /* ── side-end banner on the dashboard ─────────────────────────────────────── */
 
 .side-end {

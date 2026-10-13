@@ -61,15 +61,17 @@ def test_scheduler_waits_for_a_full_snippet_then_targets_song_end():
     assert s.due == 115 + 180 + s.end_margin
 
 
-def test_scheduler_backs_off_on_unknown_and_gives_up():
-    s = rec.Scheduler(retry_delays=(10, 20))
+def test_scheduler_backs_off_on_unknown_but_keeps_checking():
+    s = rec.Scheduler(retry_delays=(10, 20), recheck=180)
     s.track_started(0)
     s.result(13, None)
     assert s.due == 23
     s.result(23, None)
     assert s.due == 43
     s.result(43, None)
-    assert s.due is None
+    assert s.due == 223          # songs without gaps in between still get found
+    s.result(223, None)
+    assert s.due == 403
 
 
 def test_scheduler_respects_min_interval():

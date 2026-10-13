@@ -26,6 +26,17 @@ DEMO_AUDIO = os.environ.get('VINYL_DEMO_AUDIO')
 logging.basicConfig(level=logging.INFO, format='%(name)s: %(message)s')
 logging.getLogger('werkzeug').setLevel(logging.WARNING)   # no line per status poll
 
+def asset_version() -> str:
+    """Changes whenever the frontend files change, so open dashboards can reload themselves."""
+    base = os.path.dirname(os.path.abspath(__file__))
+    stamp = 0
+    for folder in ('static', 'templates'):
+        for root, _, files in os.walk(os.path.join(base, folder)):
+            stamp = max([stamp, *(os.stat(os.path.join(root, f)).st_mtime_ns for f in files)])
+    return format(stamp, 'x')
+
+
+ASSET_VERSION = asset_version()
 store = SettingsStore(default_path())
 collection = History(default_path().parent)
 
@@ -143,8 +154,8 @@ def demo_source() -> dict:
             'title': None, 'stream_start': started.strftime('%a, %d %b %Y %H:%M:%S %z')}
 
 
-def demo_chunks(path: str, bytes_per_second: int = 16000, chunk_size: int = 4096):
-    """Loop the file forever, paced roughly at the stream bitrate like a live source."""
+def demo_chunks(path: str, bytes_per_second: int = 20000, chunk_size: int = 4096):
+    """Loop the file forever, paced a little above 128 kbps like a live source."""
     interval = chunk_size / bytes_per_second
     while True:
         with open(path, 'rb') as f:
@@ -177,6 +188,7 @@ def status():
         since=since,
         streamup=stream_uptime,
         **system,
+        version=ASSET_VERSION,
         turntable={k: turntable[k] for k in ('source', 'rpm', 'level')},
         recognition={k: v for k, v in turntable['recognition'].items() if k != 'providers'},
     )
