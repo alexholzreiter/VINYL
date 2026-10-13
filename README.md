@@ -63,7 +63,9 @@ Drag, press <kbd>Esc</kbd> or hit "Nahansicht" to take the camera back.
 
 Browse with the arrows, the keyboard, a sideways swipe or by clicking a sleeve.
 The record on the platter is marked "läuft gerade" and moves to the centre.
-Remasters and deluxe editions count as the same record.
+Remasters, deluxe editions and co-artist credits count as the same record.
+"Bearbeiten" merges two records or moves single songs to another record;
+misidentified records can be removed.
 
 ## Settings and phone
 
@@ -139,9 +141,11 @@ Lift the tonearm, open the settings and press **"Auf aktuelles Rauschen + 6 dB
 setzen"**. The live meter shows your noise floor; everything below the
 threshold counts as silence.
 
-If your turntable lifts the arm by itself at the end of a side, switch on
-**"Endabschaltung"**: a pause after at least four minutes of music on the
-current side then counts as the end of the side.
+A side end needs at least **2 minutes of unbroken silence** (3 or 5 minutes
+selectable), so quiet passages never trigger it. If your turntable lifts the
+arm by itself at the end of a side, switch on **"Endabschaltung"**: a long
+silence after at least four minutes of music then counts as the end of the
+side even without a run-out click.
 
 ## Configuration
 
@@ -156,6 +160,7 @@ Everything important is in the settings dialog. Environment variables (see
 | `VINYL_HOST` / `VINYL_PORT` | `0.0.0.0` / `8080` | Listen address |
 | `VINYL_SILENCE_DB` | `-48` | Silence threshold (also in the settings) |
 | `VINYL_AUTO_RETURN` | off | Turntable lifts the arm at the end of a side (also in the settings) |
+| – | 2 min | Silence before a side end (settings only: 2, 3 or 5 minutes) |
 | `VINYL_SETTINGS_FILE` | `data/settings.json` | Where settings and keys are stored (mode 600); the collection (`history.db`, `covers/`) lives next to it |
 | `VINYL_DEMO_AUDIO` | – | Loop a local MP3 as a fake live stream — no Pi needed |
 | `VINYL_RECOGNITION` | – | `demo` returns a fixed fake track for UI work |
