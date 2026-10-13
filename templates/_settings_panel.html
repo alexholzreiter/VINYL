@@ -32,7 +32,7 @@
       <h2 class="eyebrow">Pausen &amp; Seitenende</h2>
       <p class="muted lead">
         Unterhalb dieser Schwelle gilt der Stream als still: kurze Stille trennt Songs,
-        ab 10 Sekunden gilt der Plattenspieler als pausiert. Leg den Tonarm hoch und setz
+        ab 25 Sekunden gilt der Plattenspieler als pausiert. Leg den Tonarm hoch und setz
         die Schwelle ein paar dB über das Rauschen.
       </p>
       <div class="level" aria-hidden="true">
@@ -47,9 +47,17 @@
         <input id="silence_db" name="silence_db" type="range" min="-70" max="-25" step="0.5">
       </label>
       <button id="calibrate" class="ghost-button" type="button">Auf aktuelles Rauschen + 6 dB setzen</button>
+      <label class="field">
+        <span>Seitenende erst nach so viel Stille</span>
+        <select id="side_end_seconds">
+          <option value="120">2 Minuten</option>
+          <option value="180">3 Minuten</option>
+          <option value="300">5 Minuten</option>
+        </select>
+      </label>
       <label class="switch-row">
         <input type="checkbox" id="auto_return">
-        <span><strong>Endabschaltung</strong><br><span class="muted">Mein Plattenspieler hebt den Arm am Seitenende selbst ab. Dann gilt eine Pause nach mindestens 4 Minuten Musik als Seitenende.</span></span>
+        <span><strong>Endabschaltung</strong><br><span class="muted">Mein Plattenspieler hebt den Arm am Seitenende selbst ab. Dann gilt lange Stille nach mindestens 4 Minuten Musik als Seitenende, auch ohne Knacken der Auslaufrille.</span></span>
       </label>
     </section>
 
@@ -59,6 +67,7 @@
         <input type="checkbox" id="notify-sound">
         <span><strong>Ton bei Seitenende</strong><br><span class="muted">Ein kurzer Gong, wenn die Platte ausgelaufen ist.</span></span>
       </label>
+      <button id="test-gong" class="ghost-button" type="button">Gong testen</button>
       <label class="switch-row">
         <input type="checkbox" id="notify-system">
         <span><strong>Systembenachrichtigung</strong><br><span class="muted" id="notify-system-hint">Meldung am Handy oder Rechner, auch wenn der Tab im Hintergrund ist.</span></span>

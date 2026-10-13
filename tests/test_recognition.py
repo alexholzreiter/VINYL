@@ -61,15 +61,17 @@ def test_scheduler_waits_for_a_full_snippet_then_targets_song_end():
     assert s.due == 115 + 180 + s.end_margin
 
 
-def test_scheduler_backs_off_on_unknown_and_gives_up():
-    s = rec.Scheduler(retry_delays=(10, 20))
+def test_scheduler_backs_off_on_unknown_but_keeps_checking():
+    s = rec.Scheduler(retry_delays=(10, 20), recheck=180)
     s.track_started(0)
     s.result(13, None)
     assert s.due == 23
     s.result(23, None)
     assert s.due == 43
     s.result(43, None)
-    assert s.due is None
+    assert s.due == 223          # songs without gaps in between still get found
+    s.result(223, None)
+    assert s.due == 403
 
 
 def test_scheduler_respects_min_interval():
@@ -209,6 +211,14 @@ def test_two_pops_one_revolution_apart_are_not_runout():
     for f in pops_at([0.5, 2.3, 5.1, 7.9, 8.37]):
         d.feed(f)
     assert d.detect() is None
+
+
+def test_dusty_runout_with_extra_crackle_is_detected():
+    # periodic click plus a handful of random dust pops in between
+    d = rec.RunoutDetector()
+    for f in pops_at([0.3, 2.1, 3.9, 5.7, 7.5, 9.3] + [1.0, 1.55, 2.9, 4.6, 6.2, 6.8, 8.1, 8.6]):
+        d.feed(f)
+    assert d.detect() == 33
 
 
 def test_runout_tolerates_one_extra_pop():
@@ -365,14 +375,14 @@ def feed(listener, frames_, t0=0.0):
 
 
 def test_listener_states_music_pause_and_side_end():
-    listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', side_end_seconds=28)
     t = feed(listener, loud(3))
     assert listener.source == 'music'
-    t = feed(listener, pcm_frames(14, clicks_every=1.8), t)
+    t = feed(listener, pcm_frames(33, clicks_every=1.8), t)
     assert listener.source == 'side_end' and listener.rpm == 33
     t = feed(listener, loud(3), t)
     assert listener.source == 'music' and listener.rpm is None
-    feed(listener, pcm_frames(12), t)
+    feed(listener, pcm_frames(27), t)
     assert listener.source == 'paused'
 
 
@@ -391,7 +401,7 @@ def test_listener_asks_once_the_snippet_is_complete():
     with mock.patch.object(rec.threading, 'Thread') as thread:
         feed(listener, loud(16))
     assert thread.call_count == 1
-    pcm, elapsed = thread.call_args.kwargs['args']
+    pcm, elapsed, heard_at = thread.call_args.kwargs['args']
     # sent 13 s after the song was confirmed (2 s), with everything heard so far
     assert len(pcm) == 151 * rec.FRAME_SAMPLES * 2
     assert elapsed == pytest.approx(13, abs=0.15)
@@ -518,27 +528,29 @@ def test_stale_last_track_is_not_restored(tmp_path):
     assert listener.track is None
 
 
-def test_auto_return_turns_a_long_pause_into_side_end():
+def test_auto_return_turns_a_long_silence_into_side_end():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(25))
-    feed(listener, pcm_frames(12), t)
+    t = feed(listener, pcm_frames(100), t)
+    assert listener.source == 'paused'                 # 100 s could still be a long quiet passage
+    feed(listener, pcm_frames(21), t)
     assert listener.source == 'side_end' and listener.rpm is None
 
 
 def test_auto_return_short_play_is_still_a_pause():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(8))
-    feed(listener, pcm_frames(12), t)
+    feed(listener, pcm_frames(27), t)
     assert listener.source == 'paused'
 
 
 def test_music_time_survives_a_pause_and_resets_after_side_end():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(12))
-    t = feed(listener, pcm_frames(12), t)        # a pause in the middle of the side
+    t = feed(listener, pcm_frames(27), t)        # a pause in the middle of the side
     assert listener.source == 'paused'
     t = feed(listener, loud(12), t)              # 24 s of music on this side now
-    t = feed(listener, pcm_frames(12), t)
+    t = feed(listener, pcm_frames(121), t)
     assert listener.source == 'side_end'
     t = feed(listener, loud(3), t)               # record turned over
     assert listener.source == 'music' and listener.music_seconds < 5
@@ -547,5 +559,105 @@ def test_music_time_survives_a_pause_and_resets_after_side_end():
 def test_without_auto_return_a_long_pause_stays_a_pause():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', min_side_seconds=20)
     t = feed(listener, loud(25))
-    feed(listener, pcm_frames(12), t)
+    feed(listener, pcm_frames(27), t)
     assert listener.source == 'paused'
+
+
+def test_track_stops_being_current_when_a_new_song_starts():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Psychotron', 'Megadeth', duration=282)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider])
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=14.0, heard_at=100.0)
+    listener.track_started_at = 90.0
+    assert listener.is_current(now=110.0)
+    listener.track_started_at = 400.0            # a gap was heard: the next song started
+    assert not listener.is_current(now=410.0)
+    assert listener.snapshot()['recognition']['track']['current'] is False
+
+
+def test_track_stops_being_current_after_its_expected_end():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Psychotron', 'Megadeth', duration=282, offset=262)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider])
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=None)
+    now = rec.time.monotonic()
+    assert listener.is_current(now)
+    assert not listener.is_current(now + 20 + 21)   # 20 s left, plus 20 s grace
+
+
+def test_restored_track_is_shown_as_last_recognised(tmp_path):
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('So What', 'Miles Davis')
+    first = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], state_dir=tmp_path)
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        first._identify(b'', elapsed=None)
+    second = rec.TurntableListener('x', ffmpeg='ffmpeg', state_dir=tmp_path)
+    assert second.snapshot()['recognition']['track']['current'] is False
+
+
+# ── regressions from a quiet soundtrack record (Uncharted 4, 13 Oct) ──────────
+
+def test_quiet_passage_with_soft_pulses_is_neither_pause_nor_side_end():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
+    t = feed(listener, loud(30))
+    # 20 s below the threshold with timpani-like pulses every 1.8 s
+    t = feed(listener, pcm_frames(20, clicks_every=1.8), t)
+    assert listener.source == 'music'
+    feed(listener, loud(5), t)
+    assert listener.source == 'music'
+
+
+def test_same_title_from_another_service_is_the_same_song(tmp_path):
+    from history import History
+    history = History(tmp_path)
+    answers = iter([rec.Track('The Thieves of Libertalia', 'Henry Jackman', album='Uncharted 4'),
+                    rec.Track('The Thieves of Libertalia', 'SCEA', album='Uncharted 4 神秘海域4')])
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: next(answers)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], on_track=history.record)
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=14)
+        listener._identify(b'', elapsed=64)
+    assert listener.track.artist == 'Henry Jackman'
+    assert history.totals() == {'albums': 1, 'plays': 1}
+    assert rec.same_song(rec.Track('Elysian Fields (Remastered 2004)', 'A'), rec.Track('elysian fields', 'B'))
+    assert not rec.same_song(rec.Track('Victory', 'A'), rec.Track('Black Curtains', 'A'))
+
+
+
+def test_no_pause_while_a_recognised_song_is_still_running():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Race to Libertalia', 'Henry Jackman', duration=300, offset=20)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], auto_return=True, min_side_seconds=10)
+    with mock.patch.object(rec.threading, 'Thread'):
+        t = feed(listener, loud(20), t0=rec.time.monotonic())
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=20, heard_at=t)
+    feed(listener, pcm_frames(40), t)                   # a 40 s pianissimo, 4 minutes left in the song
+    assert listener.source == 'music'
+
+
+def test_silence_that_outlasts_the_song_becomes_a_pause():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Race to Libertalia', 'Henry Jackman', duration=80, offset=20)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider])
+    with mock.patch.object(rec.threading, 'Thread'):
+        t = feed(listener, loud(20), t0=rec.time.monotonic())
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=20, heard_at=t)
+    t = feed(listener, pcm_frames(30), t)              # 60 s were left: still "running"
+    assert listener.source == 'music'
+    listener.track_ends_at = t - 30                    # the song has long ended, silence goes on
+    feed(listener, pcm_frames(1), t)
+    assert listener.source == 'paused'
+
+
+def test_run_out_click_alone_is_not_enough_before_two_minutes():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
+    t = feed(listener, loud(30))
+    t = feed(listener, pcm_frames(90, clicks_every=1.8), t)
+    assert listener.source == 'paused'
+    feed(listener, pcm_frames(40, clicks_every=1.8, seed=2), t)
+    assert listener.source == 'side_end' and listener.rpm == 33

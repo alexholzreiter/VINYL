@@ -1,5 +1,5 @@
 // Settings UI: admin login, recognition services, silence threshold, notifications.
-import { loadNotifyPrefs, saveNotifyPrefs, systemNotificationsAvailable } from './dashboard/notify.js';
+import { gong, loadNotifyPrefs, saveNotifyPrefs, systemNotificationsAvailable } from './dashboard/notify.js';
 
 const $ = sel => document.querySelector(sel);
 const api = async (method, url, body) => {
@@ -188,12 +188,13 @@ export function initSettings({ isActive = () => true } = {}) {
     renderSilence();
     $('#station').value = draft.station ?? '';
     $('#auto_return').checked = draft.auto_return;
+    $('#side_end_seconds').value = String(draft.side_end_seconds);
     updateLevel(state.level, state.source);
   }
 
   function resetDraft() {
     const s = server.settings;
-    draft = { providers: structuredClone(s.providers), silence_db: s.silence_db, station: s.station, acrcloud_host: s.acrcloud_host, auto_return: Boolean(s.auto_return) };
+    draft = { providers: structuredClone(s.providers), silence_db: s.silence_db, station: s.station, acrcloud_host: s.acrcloud_host, auto_return: Boolean(s.auto_return), side_end_seconds: s.side_end_seconds ?? 120 };
     for (const k of Object.keys(secretsDraft)) delete secretsDraft[k];
     removals.clear();
     $('#savebar').hidden = true;
@@ -204,6 +205,7 @@ export function initSettings({ isActive = () => true } = {}) {
   $('#silence_db').addEventListener('input', e => { draft.silence_db = Number(e.target.value); renderSilence(); changed(); });
   $('#station').addEventListener('input', e => { draft.station = e.target.value; changed(); });
   $('#auto_return').addEventListener('change', e => { draft.auto_return = e.target.checked; changed(); });
+  $('#side_end_seconds').addEventListener('change', e => { draft.side_end_seconds = Number(e.target.value); changed(); });
   $('#discard').addEventListener('click', () => { resetDraft(); render(server); });
 
   $('#settings').addEventListener('submit', async e => {
@@ -262,6 +264,9 @@ export function initSettings({ isActive = () => true } = {}) {
     $('#notify-system-hint').textContent = 'Braucht eine sichere Verbindung (HTTPS). Über http:// im Heimnetz erlauben Browser das nicht – Hinweis und Ton funktionieren trotzdem.';
   }
   $('#notify-sound').addEventListener('change', e => saveNotifyPrefs({ ...loadNotifyPrefs(), sound: e.target.checked }));
+  $('#test-gong').addEventListener('click', async () => {
+    if (!(await gong())) showMessage('Der Browser lässt hier keinen Ton zu.', 'error');
+  });
   $('#notify-system').addEventListener('change', async e => {
     let on = e.target.checked;
     if (on && Notification.permission !== 'granted') on = (await Notification.requestPermission()) === 'granted';

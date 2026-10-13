@@ -22,7 +22,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 PROVIDERS = ('audd', 'acrcloud', 'acoustid')
 SECRET_FIELDS = ('audd_token', 'acrcloud_key', 'acrcloud_secret', 'acoustid_key')
-PLAIN_FIELDS = ('station', 'silence_db', 'acrcloud_host', 'auto_return')
+PLAIN_FIELDS = ('station', 'silence_db', 'acrcloud_host', 'auto_return', 'side_end_seconds')
 
 # environment variable used as the default for each field
 ENV = {
@@ -41,6 +41,8 @@ DEFAULTS = {
     'acrcloud_host': '',
     # the turntable lifts the arm by itself at the end of a side (no run-out click to hear)
     'auto_return': False,
+    # how long it has to stay silent before VINYL calls it the end of a side
+    'side_end_seconds': 120,
     # order matters: the first provider is asked first
     'providers': [{'id': 'audd', 'enabled': True}, {'id': 'acrcloud', 'enabled': True},
                   {'id': 'acoustid', 'enabled': False}],
@@ -58,11 +60,26 @@ class SettingsStore:
         self.path = Path(path)
         self.env = env
         self.lock = threading.RLock()
+        self._signature = None
         self.data = self._load()
         self._failed_logins: list[float] = []
 
+    def _stat(self):
+        try:
+            st = self.path.stat()
+            return st.st_mtime_ns, st.st_size
+        except OSError:
+            return None
+
+    def _fresh(self):
+        """Pick up edits made to the file by someone else (another process, a script),
+        so a later save from this process doesn't overwrite them with stale data."""
+        if self._stat() != self._signature:
+            self.data = self._load()
+
     # ── persistence ──────────────────────────────────────────────────────────
     def _load(self) -> dict:
+        self._signature = self._stat()
         try:
             return json.loads(self.path.read_text())
         except FileNotFoundError:
@@ -79,10 +96,12 @@ class SettingsStore:
         with os.fdopen(fd, 'w') as f:
             json.dump(self.data, f, indent=2)
         os.replace(tmp, self.path)
+        self._signature = self._stat()
 
     # ── values ───────────────────────────────────────────────────────────────
     def get(self, key: str):
         with self.lock:
+            self._fresh()
             if key in self.data.get('values', {}):
                 return self.data['values'][key]
             env_value = self.env.get(ENV.get(key, ''), '')
@@ -97,11 +116,13 @@ class SettingsStore:
     def saved(self, key: str):
         """Only what was saved through the settings page (no env/default fallback)."""
         with self.lock:
+            self._fresh()
             return self.data.get('values', {}).get(key) or None
 
     def providers(self) -> list[dict]:
         """Provider order with enabled flags; unknown/missing providers are appended disabled."""
         with self.lock:
+            self._fresh()
             saved = self.data.get('values', {}).get('providers') or DEFAULTS['providers']
             seen = [p['id'] for p in saved if p.get('id') in PROVIDERS]
             order = [{'id': p['id'], 'enabled': bool(p.get('enabled'))} for p in saved if p.get('id') in PROVIDERS]
@@ -111,6 +132,7 @@ class SettingsStore:
     def update(self, changes: dict) -> None:
         """Apply a partial update. Secrets: a string sets, '' deletes, absent keeps."""
         with self.lock:
+            self._fresh()
             values = self.data.setdefault('values', {})
             for key in PLAIN_FIELDS:
                 if key in changes:
@@ -119,6 +141,8 @@ class SettingsStore:
                         value = max(-80.0, min(-20.0, float(value)))
                     elif key == 'auto_return':
                         value = value is True
+                    elif key == 'side_end_seconds':
+                        value = int(max(60, min(600, float(value))))
                     else:
                         value = str(value).strip()[:120]
                     values[key] = value
@@ -140,6 +164,7 @@ class SettingsStore:
     def public(self) -> dict:
         """Everything the settings page may see: plain values plus masked secrets."""
         with self.lock:
+            self._fresh()
             return {
                 **{key: self.get(key) for key in PLAIN_FIELDS},
                 'providers': self.providers(),
@@ -151,6 +176,7 @@ class SettingsStore:
     def count_request(self, provider: str):
         month = time.strftime('%Y-%m')
         with self.lock:
+            self._fresh()
             usage = self.data.setdefault('usage', {})
             entry = usage.get(provider)
             if not entry or entry.get('month') != month:
@@ -161,18 +187,22 @@ class SettingsStore:
     def usage(self) -> dict:
         month = time.strftime('%Y-%m')
         with self.lock:
+            self._fresh()
             return {pid: (e['count'] if e.get('month') == month else 0)
                     for pid, e in self.data.get('usage', {}).items()}
 
     # ── admin auth ───────────────────────────────────────────────────────────
     @property
     def has_password(self) -> bool:
-        return bool(self.data.get('admin_hash'))
+        with self.lock:
+            self._fresh()
+            return bool(self.data.get('admin_hash'))
 
     def set_password(self, password: str):
         if len(password) < 6:
             raise ValueError('Das Passwort braucht mindestens 6 Zeichen.')
         with self.lock:
+            self._fresh()
             self.data['admin_hash'] = generate_password_hash(password)
             # rotating the session key logs out every other browser
             self.data['secret_key'] = secrets.token_hex(32)
@@ -181,6 +211,7 @@ class SettingsStore:
     def check_password(self, password: str) -> bool:
         now = time.monotonic()
         with self.lock:
+            self._fresh()
             self._failed_logins = [t for t in self._failed_logins if now - t < 300]
             if len(self._failed_logins) >= 5:
                 raise PermissionError('Zu viele Fehlversuche. Bitte in ein paar Minuten erneut probieren.')
@@ -191,12 +222,14 @@ class SettingsStore:
 
     def reset_password(self):
         with self.lock:
+            self._fresh()
             self.data.pop('admin_hash', None)
             self.data['secret_key'] = secrets.token_hex(32)
             self._save()
 
     def secret_key(self) -> str:
         with self.lock:
+            self._fresh()
             if not self.data.get('secret_key'):
                 self.data['secret_key'] = secrets.token_hex(32)
                 self._save()

@@ -34,7 +34,7 @@ const player = createPlayer($('#audio'), {
     document.body.dataset.player = state;
     playButton.setAttribute('aria-pressed', String(state === 'playing' || state === 'loading'));
     playButton.setAttribute('aria-label', state === 'playing' ? 'Stream pausieren' : 'Stream abspielen');
-    playerStatus.textContent = state === 'error' ? `${messages.error}: ${detail}` : messages[state];
+    playerStatus.textContent = state === 'error' ? `${messages.error}: ${detail}` : detail ? `${detail} …` : messages[state];
     syncTurntable();
   },
 });
@@ -99,16 +99,39 @@ const collection = createCollection(document.querySelector('.collection'), {
 });
 let lastRecognised = null;
 
+// a new version on the Pi: reload when nothing is playing, otherwise offer it
+let version = null;
+function checkVersion(next) {
+  if (!next) return;
+  if (version && next !== version) {
+    if (!player.playing) location.reload();
+    else $('#update-hint').hidden = false;
+  }
+  version ??= next;
+}
+$('#update-reload').addEventListener('click', () => location.reload());
+
 startStatusPolling({
   onUpdate(s) {
+    checkVersion(s?.version);
     const live = Boolean(s?.stream);
     badge.dataset.live = s ? live : 'error';
     badge.lastChild.textContent = s ? (live ? 'On Air' : 'Offline') : 'Keine Verbindung';
 
     const r = s?.recognition, track = r?.track;
-    $('#now-title').textContent = track?.title || s?.title || (live ? 'Live vom Plattenspieler' : 'Gerade läuft nichts');
-    $('#now-meta').textContent = track ? [track.artist, track.album, track.year].filter(Boolean).join(' · ') : '';
-    showCover(track?.cover ?? null);
+    const playing = (s?.turntable?.source ?? 'music') === 'music';
+    // the last recognised song is no longer the one playing: a new song started or it must have ended
+    const newSong = Boolean(track && !track.current && playing);
+    const describe = t => [t.artist, t.album, t.year].filter(Boolean).join(' · ');
+    if (newSong) {
+      $('#now-title').textContent = r.state === 'identifying' ? 'Titel wird erkannt …' : 'Neuer Titel';
+      $('#now-meta').textContent = `Zuletzt erkannt: ${track.title} · ${track.artist}`;
+    } else {
+      $('#now-title').textContent = track?.title || s?.title || (live ? 'Live vom Plattenspieler' : 'Gerade läuft nichts');
+      $('#now-meta').textContent = track ? (track.current ? describe(track) : `Zuletzt gespielt · ${describe(track)}`) : '';
+    }
+    coverWrap.classList.toggle('is-stale', newSong);
+    showCover(track?.cover ?? null);   // the record on the platter is most likely still the same album
     // a newly recognised song has just been added to the collection
     if (track && track.recognized_at !== lastRecognised) {
       if (lastRecognised !== null) collection.refresh();
@@ -116,7 +139,7 @@ startStatusPolling({
     }
     // music-video caption during the camera tour
     $('#caption-artist').textContent = track?.artist ?? s?.station ?? '';
-    $('#caption-title').textContent = track?.title ?? (live ? 'Live vom Plattenspieler' : '');
+    $('#caption-title').textContent = (newSong ? track.album : track?.title) ?? (live ? 'Live vom Plattenspieler' : '');
     $('#caption').classList.toggle('show', Boolean(track || live));
 
     const previous = source;
@@ -148,7 +171,8 @@ startStatusPolling({
         state === 'error' ? `Titelerkennung: ${r.error}`
         : state === 'identifying' ? 'Erkenne Titel …'
         : state === 'idle' ? idleText[flipped ? 'paused' : source] ?? 'Erkennung pausiert'
-        : track ? `Erkannt über ${track.provider}` : 'Erkennung hört mit';
+        : newSong ? 'Neuer Titel – noch nicht erkannt'
+        : track?.current ? `Erkannt über ${track.provider}` : 'Erkennung hört mit';
     }
 
     if (s && s.station !== label.subtitle) {

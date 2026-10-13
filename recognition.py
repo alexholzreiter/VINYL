@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -65,6 +66,16 @@ class Track:
         return data
 
 
+_BRACKETS = re.compile(r'\s*[\(\[][^)\]]*[\)\]]')
+
+
+def same_song(a: 'Track', b: 'Track') -> bool:
+    """Services disagree on artists ("Henry Jackman" vs "SCEA") and editions
+    ("(Remastered)"); the title is what identifies a song on the record."""
+    norm = lambda t: re.sub(r'[^\w]+', ' ', _BRACKETS.sub('', t or '').casefold()).strip()
+    return bool(norm(a.title)) and norm(a.title) == norm(b.title)
+
+
 def wav_bytes(pcm: bytes, rate: int = SAMPLE_RATE) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, 'wb') as w:
@@ -106,8 +117,10 @@ class LevelDetector:
     "silence" means below a threshold for a moment, not digital zero.
     """
 
-    def __init__(self, threshold_db: float = -48.0, gap_seconds: float = 1.2,
-                 confirm_seconds: float = 2.0, pause_seconds: float = 10.0):
+    def __init__(self, threshold_db: float = -48.0, gap_seconds: float = 2.0,
+                 confirm_seconds: float = 2.0, pause_seconds: float = 25.0):
+        # pause_seconds is long on purpose: classical and soundtrack records have quiet
+        # passages that dip below the threshold for many seconds
         self.threshold = threshold_db
         self.gap_frames = round(gap_seconds / FRAME_SECONDS)
         self.confirm_frames = round(confirm_seconds / FRAME_SECONDS)
@@ -145,17 +158,17 @@ class RunoutDetector:
     """Spots the locked run-out groove: a click repeating once per revolution.
 
     Keeps a 10 ms peak envelope of the last 9 s (five revolutions at 33⅓) and
-    looks for clicks that repeat after exactly one revolution (1.8 s at 33⅓,
-    1.33 s at 45 rpm, ±5 %). Random crackle and the odd pair of pops that
-    happen to be 1.8 s apart don't qualify.
+    looks for a chain of clicks exactly one revolution apart (1.8 s at 33⅓,
+    1.33 s at 45 rpm, ±5 %). Dust crackle in between is fine; random pops,
+    a lone pair 1.8 s apart and drum beats in a quiet passage don't qualify.
     """
     STEP = 0.01
     WINDOWS = {33: (1.71, 1.89), 45: (1.27, 1.40)}
 
-    def __init__(self, seconds: float = 9, min_clicks: int = 4, min_share: float = 0.6):
+    def __init__(self, seconds: float = 9, min_clicks: int = 4, max_density: float = 3):
         self.envelope: deque[int] = deque(maxlen=round(seconds / self.STEP))
         self.min_clicks = min_clicks      # at least this many clicks in a row, one revolution apart
-        self.min_share = min_share        # and most clicks in the window must fit that rhythm
+        self.max_density = max_density    # at most this many events per click in the chain
 
     def reset(self):
         self.envelope.clear()
@@ -178,17 +191,27 @@ class RunoutDetector:
         events = [i for i in range(n) if loud[i] and (i == 0 or not loud[i - 1])]
         if len(events) < self.min_clicks:
             return None
-        # In a run-out groove the *next* click comes one revolution later, with
-        # nothing in between. Drum beats also repeat after 1.8 s, but there are
-        # always other beats in between, so their consecutive gaps are shorter.
-        gaps = [b - a for a, b in zip(events, events[1:])]
-        best_rpm, best = None, 0
+        # Look for a chain of clicks exactly one revolution apart. Dust may add pops in
+        # between, but drum beats in a quiet passage come far denser than that.
+        hits = set(events)
+        def chain(start, lag):
+            length, at = 1, start
+            while True:
+                nxt = next((at + lag + d for d in (0, -1, 1, -2, 2) if at + lag + d in hits), None)
+                if nxt is None:
+                    return length
+                length, at = length + 1, nxt
+        best_rpm, best, best_lag = None, 0, 0
         for rpm, (lo, hi) in self.WINDOWS.items():
-            fitting = sorted(g for g in gaps if lo / self.STEP - 1 <= g <= hi / self.STEP + 1)
-            # the revolutions must agree with each other (turntable speed is stable)
-            steady = max((sum(1 for g in fitting if abs(g - ref) <= 2) for ref in fitting), default=0)
-            if steady > best and steady >= self.min_clicks - 1 and steady >= self.min_share * len(gaps):
-                best_rpm, best = rpm, steady
+            for lag in range(round(lo / self.STEP), round(hi / self.STEP) + 1):
+                longest = max(chain(e, lag) for e in events)
+                if longest > best:
+                    best_rpm, best, best_lag = rpm, longest, lag
+        if best < self.min_clicks or len(events) > self.max_density * best:
+            return None
+        # a beat: just as regular at a half, third or quarter of the "revolution"
+        if any(max(chain(e, round(best_lag / k)) for e in events) >= best + 2 for k in (2, 3, 4)):
+            return None
         return best_rpm
 
 
@@ -563,7 +586,7 @@ def find_cover(track: Track, http: requests.Session) -> tuple[bytes, str] | None
 class Scheduler:
     """Decides when to ask the providers. Pure logic, driven by a clock."""
 
-    def __init__(self, min_interval: float = 30, retry_delays: tuple[float, ...] = (45, 90, 180),
+    def __init__(self, min_interval: float = 30, retry_delays: tuple[float, ...] = (30, 60, 120),
                  recheck: float = 180, end_margin: float = 8):
         self.min_interval = min_interval
         self.retry_delays = retry_delays
@@ -589,8 +612,10 @@ class Scheduler:
 
     def result(self, now: float, track: Track | None):
         if track is None:
-            # unknown pressing: retry a few times, then wait for the next gap
-            self.due = now + self.retry_delays[self.misses] if self.misses < len(self.retry_delays) else None
+            # not found: retry soon, then keep checking every few minutes, because on records
+            # whose songs run into each other there is no gap to tell us a new song began
+            delay = self.retry_delays[self.misses] if self.misses < len(self.retry_delays) else self.recheck
+            self.due = now + delay
             self.misses += 1
             return
         self.misses = 0
@@ -612,7 +637,8 @@ class TurntableListener:
     def __init__(self, source: str, *, loop_file: bool = False, ffmpeg: str | None = None,
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
                  on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
-                 auto_return: bool = False, min_side_seconds: float = 240, on_track=None):
+                 auto_return: bool = False, min_side_seconds: float = 240, on_track=None,
+                 side_end_seconds: float = 120):
         self.stream_url = source
         self.on_track = on_track     # called with (track, cover) for every newly recognised song
         # Turntables with auto-return lift the arm at the end of a side, so there is no
@@ -631,6 +657,10 @@ class TurntableListener:
         self.http = requests.Session()
         self.buffer: deque[bytes] = deque(maxlen=round(BUFFER_SECONDS / FRAME_SECONDS))
         self.levels: deque[float] = deque(maxlen=10)
+        self.quiet_levels: deque[float] = deque(maxlen=900)   # the current silent stretch, for the log
+        # A side end needs a long, unbroken silence (run-out click or auto-return alike):
+        # quiet passages in music are much shorter, and a false alarm is worse than a late one.
+        self.side_end_frames = round(side_end_seconds / FRAME_SECONDS)
         self.lock = threading.Lock()
         self.source = 'starting'
         self.rpm: int | None = None
@@ -639,7 +669,13 @@ class TurntableListener:
         self.identifying = False
         self.error: str | None = None
         self.track_started_at: float | None = None
+        # When the shown track stops being the one on the platter: it was heard at
+        # `track_heard_at` (monotonic); a later song start or its expected end
+        # (`track_ends_at`, monotonic) means a new, not yet recognised song is playing.
+        self.track_heard_at: float | None = None
+        self.track_ends_at: float | None = None
         self._frames = 0
+        self._runout_hits = 0
         self._stop = threading.Event()
         self._restore()
 
@@ -686,11 +722,13 @@ class TurntableListener:
             pass
 
     # ── configuration (called from the settings page) ─────────────────────────
-    def configure(self, providers: list[Provider], threshold_db: float, auto_return: bool = False):
+    def configure(self, providers: list[Provider], threshold_db: float, auto_return: bool = False,
+                  side_end_seconds: float = 120):
         with self.lock:
             self.chain = ProviderChain(providers, self.on_request)
             self.detector.threshold = threshold_db
             self.auto_return = auto_return
+            self.side_end_frames = round(side_end_seconds / FRAME_SECONDS)
             self.error = None
             if providers and self.source == 'music' and not self.track:
                 # newly configured: identify the song that is already playing
@@ -702,6 +740,8 @@ class TurntableListener:
             level = round(10 * math.log10(sum(10 ** (l / 10) for l in self.levels) / len(self.levels)), 1) \
                 if self.levels else None
             track = self.track.public() if self.track else None
+            if track:
+                track['current'] = self.is_current()
             if track and self.cover:
                 track['cover'] = f'api/cover?v={int(self.track.recognized_at)}'
             if not self.chain.providers:
@@ -738,10 +778,21 @@ class TurntableListener:
             for k, v in values.items():
                 setattr(self, k, v)
 
+    def _song_still_running(self, now: float) -> bool:
+        """A recognised song whose known length says it can't be over yet."""
+        return bool(self.track and self.track_ends_at and self.is_current(now)
+                    and self.track_ends_at - now > 15)
+
     def _change(self, source: str, rpm: int | None = None):
         if source != self.source:
             how = f' ({rpm} rpm run-out)' if rpm else ' (auto-return)' if source == 'side_end' else ''
-            log.info('Turntable: %s%s after %.0f s of music on this side', source, how, self.music_seconds)
+            quiet = ''
+            if source in ('paused', 'side_end') and self.quiet_levels:
+                q = sorted(self.quiet_levels)
+                spread = (sum((x - median(q)) ** 2 for x in q) / len(q)) ** 0.5
+                quiet = (f'; silence {len(q) * FRAME_SECONDS:.0f} s: min {q[0]:.1f}, median {median(q):.1f}, '
+                         f'max {q[-1]:.1f} dBFS, spread {spread:.1f} dB')
+            log.info('Turntable: %s%s after %.0f s of music on this side%s', source, how, self.music_seconds, quiet)
         self._set(source=source, rpm=rpm)
 
     def _command(self) -> list[str]:
@@ -783,6 +834,10 @@ class TurntableListener:
 
         if self.source == 'music' and not self.detector.silent:
             self.music_seconds += FRAME_SECONDS
+        if level < self.detector.threshold:
+            self.quiet_levels.append(level)
+        elif self.detector.loud >= self.detector.confirm_frames:
+            self.quiet_levels.clear()
 
         if event == 'track_start':
             self.runout.reset()
@@ -792,25 +847,37 @@ class TurntableListener:
                 self.music_seconds = 0.0     # the record was turned over
             self._change(source='music', rpm=None)
         elif event == 'paused':
-            self.scheduler.stopped()
-            if self.auto_return and self.music_seconds >= self.min_side_seconds:
-                self._change(source='side_end', rpm=None)
+            if self._song_still_running(now):
+                log.info('Quiet for %.0f s, but %s is still running: no pause', self.detector.quiet * FRAME_SECONDS,
+                         self.track.title)
             else:
+                self.scheduler.stopped()
                 self._change(source='paused')
+        elif (self.source == 'music' and self.detector.quiet >= self.detector.pause_frames
+              and not self._song_still_running(now)):
+            # still silent after the recognised song's expected end: now it is a pause
+            self.scheduler.stopped()
+            self._change(source='paused')
+        elif (self.source == 'paused' and self.auto_return and self.music_seconds >= self.min_side_seconds
+              and self.detector.quiet >= self.side_end_frames):
+            self._change(source='side_end', rpm=None)
         elif self.source in ('starting', 'offline') and self.detector.quiet >= self.detector.pause_frames:
             self._change(source='paused')
 
-        # The run-out click only matters while it's quiet; check once a second.
+        # The run-out click only matters once the music has really stopped (a confirmed
+        # pause, not a quiet passage), and it must be heard on two checks in a row.
         if self.detector.silent:
             self.runout.feed(pcm)
             self._frames += 1
-            if self._frames % 10 == 0 and self.source != 'side_end':
+            if self._frames % 10 == 0 and self.source == 'paused':
                 rpm = self.runout.detect()
-                if rpm:
+                self._runout_hits = self._runout_hits + 1 if rpm else 0
+                if rpm and self._runout_hits >= 2 and self.detector.quiet >= self.side_end_frames:
                     self.scheduler.stopped()
                     self._change(source='side_end', rpm=rpm)
         else:
             self._frames = 0
+            self._runout_hits = 0
 
         # Never ask a service during a pause or between songs.
         if (self.source == 'music' and not self.detector.silent and not self.identifying
@@ -818,9 +885,28 @@ class TurntableListener:
             self.scheduler.requested(now)
             elapsed = now - self.track_started_at if self.track_started_at else None
             self.identifying = True
-            threading.Thread(target=self._identify, args=(b''.join(self.buffer), elapsed), daemon=True).start()
+            threading.Thread(target=self._identify, args=(b''.join(self.buffer), elapsed, now), daemon=True).start()
 
-    def _identify(self, pcm: bytes, elapsed: float | None):
+    def is_current(self, now: float | None = None) -> bool:
+        """Is the recognised track still the one playing?"""
+        now = time.monotonic() if now is None else now
+        if not self.track or self.track_heard_at is None:
+            return False          # e.g. restored after a restart: shown as "last recognised"
+        if self.track_started_at and self.track_started_at > self.track_heard_at:
+            return False          # a new song started after the snippet was taken
+        if self.track_ends_at and now > self.track_ends_at + 20:
+            return False          # the song must have ended (songs run into each other on some records)
+        return True
+
+    def _mark_heard(self, track: Track, heard_at: float | None):
+        self.track_heard_at = heard_at
+        remaining = (track.duration - track.offset) if track.duration and track.offset is not None else None
+        # the offset refers to the end of the snippet, i.e. when it was heard
+        base = heard_at if heard_at is not None else time.monotonic()
+        self.track_ends_at = base + remaining if remaining and remaining > 0 else None
+
+    def _identify(self, pcm: bytes, elapsed: float | None, heard_at: float | None = None):
+        heard_at = time.monotonic() if heard_at is None else heard_at
         try:
             track = self.chain.identify(pcm)
         except Exception as err:      # provider/network errors must never kill the listener
@@ -834,14 +920,17 @@ class TurntableListener:
         self.scheduler.result(time.monotonic(), track)
         if track is None:
             self._set(error=None, identifying=False)
-        elif self.track and track.key == self.track.key:
+        elif self.track and same_song(track, self.track):
             # same song confirmed: keep track and cover, refresh the timing
             with self.lock:
                 self.track.duration, self.track.offset = track.duration, track.offset
                 self.error, self.identifying = None, False
+                self._mark_heard(track, heard_at)
         else:
             cover = DemoProvider.cover if track.provider == 'Demo' else find_cover(track, self.http)
-            self._set(track=track, cover=cover, error=None, identifying=False)
+            with self.lock:
+                self.track, self.cover, self.error, self.identifying = track, cover, None, False
+                self._mark_heard(track, heard_at)
             self._persist()
             log.info('Now playing: %s – %s (%s)', track.artist, track.title, track.provider)
             if self.on_track:

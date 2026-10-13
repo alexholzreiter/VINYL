@@ -26,6 +26,17 @@ DEMO_AUDIO = os.environ.get('VINYL_DEMO_AUDIO')
 logging.basicConfig(level=logging.INFO, format='%(name)s: %(message)s')
 logging.getLogger('werkzeug').setLevel(logging.WARNING)   # no line per status poll
 
+def asset_version() -> str:
+    """Changes whenever the frontend files change, so open dashboards can reload themselves."""
+    base = os.path.dirname(os.path.abspath(__file__))
+    stamp = 0
+    for folder in ('static', 'templates'):
+        for root, _, files in os.walk(os.path.join(base, folder)):
+            stamp = max([stamp, *(os.stat(os.path.join(root, f)).st_mtime_ns for f in files)])
+    return format(stamp, 'x')
+
+
+ASSET_VERSION = asset_version()
 store = SettingsStore(default_path())
 collection = History(default_path().parent)
 
@@ -37,6 +48,7 @@ listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(D
                              threshold_db=float(store.get('silence_db')),
                              providers=build_providers(store), on_request=store.count_request,
                              state_dir=default_path().parent, auto_return=bool(store.get('auto_return')),
+                             side_end_seconds=float(store.get('side_end_seconds')),
                              on_track=collection.record)
 _listener_started = False
 
@@ -143,8 +155,8 @@ def demo_source() -> dict:
             'title': None, 'stream_start': started.strftime('%a, %d %b %Y %H:%M:%S %z')}
 
 
-def demo_chunks(path: str, bytes_per_second: int = 16000, chunk_size: int = 4096):
-    """Loop the file forever, paced roughly at the stream bitrate like a live source."""
+def demo_chunks(path: str, bytes_per_second: int = 20000, chunk_size: int = 4096):
+    """Loop the file forever, paced a little above 128 kbps like a live source."""
     interval = chunk_size / bytes_per_second
     while True:
         with open(path, 'rb') as f:
@@ -177,6 +189,7 @@ def status():
         since=since,
         streamup=stream_uptime,
         **system,
+        version=ASSET_VERSION,
         turntable={k: turntable[k] for k in ('source', 'rpm', 'level')},
         recognition={k: v for k, v in turntable['recognition'].items() if k != 'providers'},
     )
@@ -209,6 +222,20 @@ def collection_cover(album_id: int):
     return Response(data, content_type=content_type, headers={'Cache-Control': 'public, max-age=604800'})
 
 
+@app.post('/api/collection/<int:album_id>/merge')
+def merge_albums(album_id: int):
+    require_admin()
+    into = (request.get_json(force=True) or {}).get('into')
+    return ('', 204) if isinstance(into, int) and collection.merge(album_id, into) else abort(400)
+
+
+@app.post('/api/collection/tracks/<int:track_id>/move')
+def move_track(track_id: int):
+    require_admin()
+    album = (request.get_json(force=True) or {}).get('album')
+    return ('', 204) if isinstance(album, int) and collection.move_track(track_id, album) else abort(400)
+
+
 @app.delete('/api/collection/<int:album_id>')
 def delete_from_collection(album_id: int):
     require_admin()
@@ -233,7 +260,8 @@ def require_admin():
 
 
 def apply_settings():
-    listener.configure(build_providers(store), float(store.get('silence_db')), bool(store.get('auto_return')))
+    listener.configure(build_providers(store), float(store.get('silence_db')), bool(store.get('auto_return')),
+                       float(store.get('side_end_seconds')))
 
 
 @app.get('/api/settings')

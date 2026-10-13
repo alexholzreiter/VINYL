@@ -144,3 +144,24 @@ def test_auto_return_flag(tmp_path):
     assert store.get('auto_return') is False
     store.update({'auto_return': True})
     assert store.public()['auto_return'] is True
+
+
+def test_edits_from_another_process_are_not_overwritten(tmp_path):
+    path = tmp_path / 's.json'
+    running = SettingsStore(path, env={})          # the service
+    running.count_request('audd')
+    script = SettingsStore(path, env={})           # a script editing the file meanwhile
+    script.update({'auto_return': True})
+    running.count_request('audd')                  # the service saves again
+    assert SettingsStore(path, env={}).get('auto_return') is True
+    assert running.get('auto_return') is True
+    assert running.usage() == {'audd': 2}
+
+
+def test_side_end_seconds_is_clamped(tmp_path):
+    store = SettingsStore(tmp_path / 's.json', env={})
+    assert store.get('side_end_seconds') == 120
+    store.update({'side_end_seconds': 10})
+    assert store.get('side_end_seconds') == 60
+    store.update({'side_end_seconds': '300'})
+    assert store.get('side_end_seconds') == 300

@@ -17,9 +17,27 @@ export function saveNotifyPrefs(prefs) {
 
 export const systemNotificationsAvailable = () => 'Notification' in window && window.isSecureContext;
 
+// Browsers keep audio muted unless it starts from a click or tap. A chime that plays
+// minutes later, on its own, therefore needs an audio context that was unlocked by
+// an earlier interaction (pressing Play, opening the settings, anything).
+let audio = null;
+function unlock() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch { /* no Web Audio */ }
+}
+['pointerdown', 'keydown', 'touchend'].forEach(type => window.addEventListener(type, unlock, { capture: true, passive: true }));
+
 /** Two soft sine tones, like a hi-fi chime. Generated, so no audio file is needed. */
-function gong() {
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+export async function gong() {
+  unlock();
+  if (!audio) return false;
+  if (audio.state !== 'running') {
+    try { await audio.resume(); } catch { /* still locked */ }
+  }
+  if (audio.state !== 'running') return false;
+  const ctx = audio;
   [[659.3, 0], [523.3, 0.35]].forEach(([freq, at]) => {
     const osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.frequency.value = freq;
@@ -30,14 +48,12 @@ function gong() {
     osc.start(ctx.currentTime + at);
     osc.stop(ctx.currentTime + at + 1.7);
   });
-  setTimeout(() => ctx.close(), 2500);
+  return true;
 }
 
 export function announceSideEnd(lastTrack) {
   const prefs = loadNotifyPrefs();
-  if (prefs.sound) {
-    try { gong(); } catch { /* audio blocked until the user interacts with the page */ }
-  }
+  if (prefs.sound) gong();
   if (prefs.system && systemNotificationsAvailable() && Notification.permission === 'granted') {
     new Notification('Seite zu Ende', {
       body: lastTrack ? `Zuletzt: ${lastTrack.artist} – ${lastTrack.title}. Zeit zum Umdrehen.` : 'Zeit zum Umdrehen.',

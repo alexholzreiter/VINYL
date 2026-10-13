@@ -47,6 +47,14 @@ def normalise(text: str) -> str:
     return ' '.join(EDITION.sub('', text or '').casefold().split())
 
 
+# "Henry Jackman, Greg Edmonson" and "Henry Jackman" made the same soundtrack twice
+CO_ARTISTS = re.compile(r'\s*(,|&|;|/|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\bx\b)\s*', re.I)
+
+
+def primary_artist(artist: str) -> str:
+    return CO_ARTISTS.split(artist or '')[0].strip() or artist or ''
+
+
 class History:
     def __init__(self, directory: str | os.PathLike):
         self.dir = Path(directory)
@@ -57,13 +65,32 @@ class History:
         self.db.row_factory = sqlite3.Row
         self.db.execute('PRAGMA foreign_keys = ON')
         self.db.executescript(SCHEMA)
+        self._rekey()
 
+    def _rekey(self):
+        """Bring stored album keys up to date with key(); merge entries that now collide."""
+        with self.lock:
+            rows = self.db.execute('SELECT id, key, artist, title FROM albums ORDER BY first_played').fetchall()
+        seen: dict[str, int] = {}
+        for row in rows:
+            new_key = self.key(row['artist'], row['title'])
+            if new_key in seen:
+                self.merge(row['id'], seen[new_key])
+                continue
+            seen[new_key] = row['id']
+            if new_key != row['key']:
+                with self.lock, self.db:
+                    self.db.execute('UPDATE albums SET key = ? WHERE id = ?', (new_key, row['id']))
     @staticmethod
     def _album_of(track) -> tuple[str, str, str]:
         artist = track.artist or 'Unbekannt'
         # songs without album info are filed as singles under their own title
         title = EDITION.sub('', track.album or '').strip() or track.title
-        return f'{normalise(artist)}\u0000{normalise(title)}', artist, title
+        return History.key(artist, title), artist, title
+
+    @staticmethod
+    def key(artist: str, title: str) -> str:
+        return f'{normalise(primary_artist(artist))}\u0000{normalise(title)}'
 
     def album_id(self, track) -> int | None:
         """The collection entry a track belongs to, if it is already there."""
@@ -113,10 +140,10 @@ class History:
                 'SELECT a.*, SUM(t.plays) AS plays FROM albums a JOIN tracks t ON t.album_id = a.id '
                 'GROUP BY a.id ORDER BY a.last_played DESC LIMIT ?', (limit,)).fetchall()
             tracks = self.db.execute(
-                'SELECT album_id, title, plays, last_played FROM tracks ORDER BY plays DESC, last_played DESC').fetchall()
+                'SELECT id, album_id, title, plays, last_played FROM tracks ORDER BY plays DESC, last_played DESC').fetchall()
         by_album: dict[int, list[dict]] = {}
         for t in tracks:
-            by_album.setdefault(t['album_id'], []).append({'title': t['title'], 'plays': t['plays']})
+            by_album.setdefault(t['album_id'], []).append({'id': t['id'], 'title': t['title'], 'plays': t['plays']})
         result = []
         for a in albums:
             songs = by_album.get(a['id'], [])
@@ -125,7 +152,7 @@ class History:
                 'plays': a['plays'], 'first_played': a['first_played'], 'last_played': a['last_played'],
                 'cover': f'api/collection/{a["id"]}/cover' if a['cover_type'] else None,
                 'favorite': songs[0] if songs else None,
-                'tracks': songs[:8],
+                'tracks': songs,
                 'track_count': len(songs),
             })
         return result
@@ -139,6 +166,52 @@ class History:
             return (self.covers / str(album_id)).read_bytes(), row['cover_type']
         except OSError:
             return None
+
+    def merge(self, source_id: int, target_id: int) -> bool:
+        """Put every song of `source` into `target` (counts add up) and drop `source`."""
+        if source_id == target_id:
+            return False
+        with self.lock:
+            tracks = self.db.execute('SELECT id FROM tracks WHERE album_id = ?', (source_id,)).fetchall()
+            exists = self.db.execute('SELECT 1 FROM albums WHERE id = ?', (target_id,)).fetchone()
+        if not exists:
+            return False
+        for t in tracks:
+            self.move_track(t['id'], target_id, drop_empty=False)
+        with self.lock, self.db:
+            src = self.db.execute('SELECT cover_type FROM albums WHERE id = ?', (source_id,)).fetchone()
+            dst = self.db.execute('SELECT cover_type FROM albums WHERE id = ?', (target_id,)).fetchone()
+            if src and src['cover_type'] and not dst['cover_type']:
+                (self.covers / str(source_id)).replace(self.covers / str(target_id))
+                self.db.execute('UPDATE albums SET cover_type = ? WHERE id = ?', (src['cover_type'], target_id))
+        self.remove(source_id)
+        return True
+
+    def move_track(self, track_id: int, target_id: int, drop_empty: bool = True) -> bool:
+        """Move one song (with its plays) to another album; merges with a song of the same title there."""
+        with self.lock, self.db:
+            track = self.db.execute('SELECT * FROM tracks WHERE id = ?', (track_id,)).fetchone()
+            target = self.db.execute('SELECT id FROM albums WHERE id = ?', (target_id,)).fetchone()
+            if not track or not target or track['album_id'] == target_id:
+                return False
+            source_id = track['album_id']
+            twin = self.db.execute('SELECT * FROM tracks WHERE album_id = ? AND key = ?', (target_id, track['key'])).fetchone()
+            if twin:
+                self.db.execute('UPDATE tracks SET plays = plays + ?, last_played = MAX(last_played, ?) WHERE id = ?',
+                                (track['plays'], track['last_played'], twin['id']))
+                self.db.execute('UPDATE plays SET track_id = ? WHERE track_id = ?', (twin['id'], track_id))
+                self.db.execute('DELETE FROM tracks WHERE id = ?', (track_id,))
+            else:
+                self.db.execute('UPDATE tracks SET album_id = ? WHERE id = ?', (target_id, track_id))
+            for album_id in (source_id, target_id):
+                self.db.execute(
+                    'UPDATE albums SET last_played = COALESCE((SELECT MAX(last_played) FROM tracks WHERE album_id = ?), last_played), '
+                    'first_played = MIN(first_played, COALESCE((SELECT MIN(p.played_at) FROM plays p JOIN tracks t ON t.id = p.track_id '
+                    'WHERE t.album_id = ?), first_played)) WHERE id = ?', (album_id, album_id, album_id))
+            empty = not self.db.execute('SELECT 1 FROM tracks WHERE album_id = ?', (source_id,)).fetchone()
+        if drop_empty and empty:
+            self.remove(source_id)
+        return True
 
     def remove(self, album_id: int) -> bool:
         with self.lock, self.db:
