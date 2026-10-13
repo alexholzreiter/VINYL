@@ -9,6 +9,7 @@ const $ = sel => document.querySelector(sel);
 const playButton = $('#play');
 const playerStatus = $('#player-status');
 let turntable = null;
+const stage = $('#stage');
 let source = 'starting';   // what the real turntable does, as heard by the Pi
 
 /**
@@ -129,6 +130,54 @@ startStatusPolling({
   },
 });
 
+// ── fullscreen: only the stage, title included ──────────────────────────────
+const fullscreenButton = $('#fullscreen');
+const nativeFullscreen = Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+let idleTimer = 0;
+
+function setFullscreenState(on) {
+  stage.dataset.fullscreen = on;
+  fullscreenButton.setAttribute('aria-pressed', String(on));
+  fullscreenButton.setAttribute('aria-label', on ? 'Vollbild beenden' : 'Vollbild');
+  fullscreenButton.title = on ? 'Vollbild beenden (Esc)' : 'Vollbild (F)';
+  if (on) stage.focus({ preventScroll: true });
+  wake();
+}
+
+// iPhone Safari (and some embedded browsers) refuse element fullscreen: fill the window instead
+function togglePseudoFullscreen(on = !stage.classList.contains('pseudo-fullscreen')) {
+  stage.classList.toggle('pseudo-fullscreen', on);
+  setFullscreenState(on);
+}
+
+async function toggleFullscreen() {
+  if (stage.classList.contains('pseudo-fullscreen')) return togglePseudoFullscreen(false);
+  if (!nativeFullscreen) return togglePseudoFullscreen(true);
+  if (fullscreenElement()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  try {
+    await (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage);
+  } catch {
+    togglePseudoFullscreen(true);
+  }
+}
+
+const onFullscreenChange = () => setFullscreenState(fullscreenElement() === stage);
+document.addEventListener('fullscreenchange', onFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+fullscreenButton.addEventListener('click', toggleFullscreen);
+
+// hide controls and cursor after a few quiet seconds in fullscreen
+function wake() {
+  stage.dataset.idle = 'false';
+  clearTimeout(idleTimer);
+  if (stage.dataset.fullscreen === 'true') idleTimer = setTimeout(() => { stage.dataset.idle = 'true'; }, 3000);
+}
+['pointermove', 'pointerdown', 'keydown'].forEach(type => stage.addEventListener(type, wake));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && stage.classList.contains('pseudo-fullscreen')) togglePseudoFullscreen(false);
+});
+
 // ── settings dialog (the stream and the deck keep running underneath) ───────
 const settingsDialog = $('#settings-dialog');
 let settingsUi = null;
@@ -166,7 +215,6 @@ tickClock();
 setInterval(tickClock, 10000);
 
 // ── 3D turntable (loaded last; the dashboard works without WebGL) ────────────
-const stage = $('#stage');
 const tourButton = $('#tour');
 import('./turntable/index.js')
   .then(({ createTurntable }) => {
@@ -181,6 +229,9 @@ import('./turntable/index.js')
       },
     });
     tourButton.addEventListener('click', () => turntable.toggleTour());
+    stage.addEventListener('keydown', e => {
+      if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    });
     if (label.subtitle || label.image) turntable.setLabel(label);
     syncTurntable();
     stage.dataset.ready = 'true';
