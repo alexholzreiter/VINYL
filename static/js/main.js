@@ -125,6 +125,34 @@ startStatusPolling({
   },
 });
 
+// ── settings dialog (the stream and the deck keep running underneath) ───────
+const settingsDialog = $('#settings-dialog');
+let settingsUi = null;
+$('#open-settings').addEventListener('click', async e => {
+  e.preventDefault();
+  if (!settingsUi) {
+    const { initSettings } = await import('./settings.js');
+    settingsUi = initSettings({ isActive: () => settingsDialog.open });
+  } else {
+    settingsUi.refresh();
+  }
+  settingsDialog.showModal();
+});
+const closeSettings = () => {
+  if (settingsUi?.isDirty() && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
+  settingsUi?.discard();
+  settingsDialog.close();
+  return true;
+};
+$('#close-settings').addEventListener('click', closeSettings);
+settingsDialog.addEventListener('cancel', e => {   // Escape key
+  e.preventDefault();
+  closeSettings();
+});
+settingsDialog.addEventListener('click', e => {    // click on the backdrop
+  if (e.target === settingsDialog) closeSettings();
+});
+
 // ── clock ────────────────────────────────────────────────────────────────────
 const clock = $('#clock');
 const tickClock = () => {

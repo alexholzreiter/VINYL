@@ -1,4 +1,4 @@
-// Settings page: admin login, recognition services, silence threshold, notifications.
+// Settings UI: admin login, recognition services, silence threshold, notifications.
 import { loadNotifyPrefs, saveNotifyPrefs, systemNotificationsAvailable } from './dashboard/notify.js';
 
 const $ = sel => document.querySelector(sel);
@@ -34,232 +34,246 @@ const PROVIDERS = {
   },
 };
 
-let server = null;      // last settings from the server
-let draft = null;       // what the form currently shows
-const secretsDraft = {};   // newly typed keys
-const removals = new Set(); // saved keys the user chose to remove
+/**
+ * Wires up the settings UI from _settings_panel.html. Used by the /settings page
+ * and by the dialog on the dashboard, where `isActive` says whether it's open.
+ */
+export function initSettings({ isActive = () => true } = {}) {
+  let server = null;      // last settings from the server
+  let draft = null;       // what the form currently shows
+  const secretsDraft = {};   // newly typed keys
+  const removals = new Set(); // saved keys the user chose to remove
 
-function showMessage(text, kind = 'ok') {
-  const m = $('#message');
-  m.textContent = text;
-  m.dataset.kind = kind;
-  m.hidden = false;
-  clearTimeout(showMessage.timer);
-  showMessage.timer = setTimeout(() => { m.hidden = true; }, 5000);
-}
+  function showMessage(text, kind = 'ok') {
+    const m = $('#message');
+    m.textContent = text;
+    m.dataset.kind = kind;
+    m.hidden = false;
+    clearTimeout(showMessage.timer);
+    showMessage.timer = setTimeout(() => { m.hidden = true; }, 5000);
+  }
 
-// ── auth ─────────────────────────────────────────────────────────────────────
+  // ── auth ─────────────────────────────────────────────────────────────────────
 
-function renderAuth(state) {
-  const setup = !state.has_password;
-  $('#auth').hidden = false;
-  $('#settings').hidden = true;
-  $('#auth-title').textContent = setup ? 'Admin-Passwort festlegen' : 'Anmelden';
-  $('#auth-hint').textContent = setup
-    ? 'Beim ersten Öffnen legst du ein Passwort fest. Damit kann niemand anderes in deinem Netz die Einstellungen ändern.'
-    : 'Die Einstellungen sind mit einem Passwort geschützt.';
-  $('#auth-repeat-row').hidden = !setup;
-  $('#auth-repeat').required = setup;
-  $('#auth-password').autocomplete = setup ? 'new-password' : 'current-password';
-  $('#auth-submit').textContent = setup ? 'Passwort festlegen' : 'Anmelden';
-  $('#auth-form').dataset.mode = setup ? 'setup' : 'login';
-  $('#auth-password').focus();
-}
+  function renderAuth(state) {
+    const setup = !state.has_password;
+    $('#auth').hidden = false;
+    $('#settings').hidden = true;
+    $('#auth-title').textContent = setup ? 'Admin-Passwort festlegen' : 'Anmelden';
+    $('#auth-hint').textContent = setup
+      ? 'Beim ersten Öffnen legst du ein Passwort fest. Damit kann niemand anderes in deinem Netz die Einstellungen ändern.'
+      : 'Die Einstellungen sind mit einem Passwort geschützt.';
+    $('#auth-repeat-row').hidden = !setup;
+    $('#auth-repeat').required = setup;
+    $('#auth-password').autocomplete = setup ? 'new-password' : 'current-password';
+    $('#auth-submit').textContent = setup ? 'Passwort festlegen' : 'Anmelden';
+    $('#auth-form').dataset.mode = setup ? 'setup' : 'login';
+    $('#auth-password').focus();
+  }
 
-$('#auth-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const password = $('#auth-password').value;
-  const setup = e.target.dataset.mode === 'setup';
-  if (setup && password !== $('#auth-repeat').value) return showMessage('Die Passwörter stimmen nicht überein.', 'error');
-  try {
-    render(await api('POST', setup ? 'api/auth/setup' : 'api/auth/login', { password }));
-    e.target.reset();
-  } catch (err) { showMessage(err.message, 'error'); }
-});
-
-// ── settings form ────────────────────────────────────────────────────────────
-
-function providerState(p, status, usage) {
-  const meta = PROVIDERS[p.id];
-  const configured = meta.fields.every(f => f.secret ? server.settings.secrets[f.key] : server.settings[f.key]);
-  const live = status.find(s => s.id === p.id);
-  const parts = [];
-  if (!p.enabled) parts.push('Aus');
-  else if (!configured) parts.push('Zugangsdaten fehlen');
-  else if (live?.on_hold_until) {
-    const until = new Date(live.on_hold_until * 1000).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
-    parts.push(`Pausiert bis ${until}${live.error ? ` – ${live.error}` : ''}`);
-  } else if (p.id === 'acoustid' && !server.fpcalc) parts.push('fpcalc fehlt auf dem Pi (sudo apt install libchromaprint-tools)');
-  else parts.push('Bereit');
-  parts.push(`${usage[p.id] ?? 0} Anfragen diesen Monat`);
-  return parts.join(' · ');
-}
-
-function renderProviders() {
-  const list = $('#providers');
-  list.replaceChildren();
-  draft.providers.forEach((p, index) => {
-    const meta = PROVIDERS[p.id];
-    const li = $('#provider-template').content.firstElementChild.cloneNode(true);
-    li.dataset.enabled = p.enabled;
-    li.querySelector('strong').textContent = meta.name;
-    li.querySelector('.badge').textContent = meta.badge;
-    li.querySelector('.provider-state').textContent = providerState(p, server.providers, server.settings.usage);
-    li.querySelector('.provider-help').innerHTML = meta.help;
-    const toggle = li.querySelector('.enabled');
-    toggle.checked = p.enabled;
-    toggle.setAttribute('aria-label', `${meta.name} aktiv`);
-    toggle.addEventListener('change', () => { p.enabled = toggle.checked; changed(); renderProviders(); });
-    const move = delta => {
-      const [item] = draft.providers.splice(index, 1);
-      draft.providers.splice(index + delta, 0, item);
-      changed();
-      renderProviders();
-    };
-    const up = li.querySelector('.up'), down = li.querySelector('.down');
-    up.disabled = index === 0;
-    down.disabled = index === draft.providers.length - 1;
-    up.addEventListener('click', () => move(-1));
-    down.addEventListener('click', () => move(1));
-
-    const fields = li.querySelector('.provider-fields');
-    for (const f of meta.fields) {
-      const label = document.createElement('label');
-      label.className = 'field';
-      const saved = f.secret ? server.settings.secrets[f.key] : null;
-      label.innerHTML = `<span>${f.label}</span>`;
-      const row = document.createElement('div');
-      row.className = 'row';
-      const input = document.createElement('input');
-      input.type = f.secret ? 'password' : 'text';
-      input.autocomplete = 'off';
-      input.spellcheck = false;
-      if (f.secret) {
-        input.placeholder = saved ? `gespeichert ${saved} – leer lassen zum Behalten` : 'noch nicht hinterlegt';
-        input.value = secretsDraft[f.key] ?? '';
-        input.addEventListener('input', () => { secretsDraft[f.key] = input.value; removals.delete(f.key); changed(); });
-      } else {
-        input.placeholder = f.placeholder ?? '';
-        input.value = draft[f.key] ?? '';
-        input.addEventListener('input', () => { draft[f.key] = input.value; changed(); });
-      }
-      row.append(input);
-      if (f.secret && saved) {
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'ghost-button';
-        remove.textContent = removals.has(f.key) ? 'Wird entfernt' : 'Entfernen';
-        remove.disabled = removals.has(f.key);
-        remove.addEventListener('click', () => {
-          removals.add(f.key);
-          delete secretsDraft[f.key];
-          changed();
-          renderProviders();
-        });
-        row.append(remove);
-      }
-      label.append(row);
-      fields.append(label);
-    }
-    list.append(li);
+  $('#auth-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const password = $('#auth-password').value;
+    const setup = e.target.dataset.mode === 'setup';
+    if (setup && password !== $('#auth-repeat').value) return showMessage('Die Passwörter stimmen nicht überein.', 'error');
+    try {
+      render(await api('POST', setup ? 'api/auth/setup' : 'api/auth/login', { password }));
+      e.target.reset();
+    } catch (err) { showMessage(err.message, 'error'); }
   });
+
+  // ── settings form ────────────────────────────────────────────────────────────
+
+  function providerState(p, status, usage) {
+    const meta = PROVIDERS[p.id];
+    const configured = meta.fields.every(f => f.secret ? server.settings.secrets[f.key] : server.settings[f.key]);
+    const live = status.find(s => s.id === p.id);
+    const parts = [];
+    if (!p.enabled) parts.push('Aus');
+    else if (!configured) parts.push('Zugangsdaten fehlen');
+    else if (live?.on_hold_until) {
+      const until = new Date(live.on_hold_until * 1000).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+      parts.push(`Pausiert bis ${until}${live.error ? ` – ${live.error}` : ''}`);
+    } else if (p.id === 'acoustid' && !server.fpcalc) parts.push('fpcalc fehlt auf dem Pi (sudo apt install libchromaprint-tools)');
+    else parts.push('Bereit');
+    parts.push(`${usage[p.id] ?? 0} Anfragen diesen Monat`);
+    return parts.join(' · ');
+  }
+
+  function renderProviders() {
+    const list = $('#providers');
+    list.replaceChildren();
+    draft.providers.forEach((p, index) => {
+      const meta = PROVIDERS[p.id];
+      const li = $('#provider-template').content.firstElementChild.cloneNode(true);
+      li.dataset.enabled = p.enabled;
+      li.querySelector('strong').textContent = meta.name;
+      li.querySelector('.badge').textContent = meta.badge;
+      li.querySelector('.provider-state').textContent = providerState(p, server.providers, server.settings.usage);
+      li.querySelector('.provider-help').innerHTML = meta.help;
+      const toggle = li.querySelector('.enabled');
+      toggle.checked = p.enabled;
+      toggle.setAttribute('aria-label', `${meta.name} aktiv`);
+      toggle.addEventListener('change', () => { p.enabled = toggle.checked; changed(); renderProviders(); });
+      const move = delta => {
+        const [item] = draft.providers.splice(index, 1);
+        draft.providers.splice(index + delta, 0, item);
+        changed();
+        renderProviders();
+      };
+      const up = li.querySelector('.up'), down = li.querySelector('.down');
+      up.disabled = index === 0;
+      down.disabled = index === draft.providers.length - 1;
+      up.addEventListener('click', () => move(-1));
+      down.addEventListener('click', () => move(1));
+
+      const fields = li.querySelector('.provider-fields');
+      for (const f of meta.fields) {
+        const label = document.createElement('label');
+        label.className = 'field';
+        const saved = f.secret ? server.settings.secrets[f.key] : null;
+        label.innerHTML = `<span>${f.label}</span>`;
+        const row = document.createElement('div');
+        row.className = 'row';
+        const input = document.createElement('input');
+        input.type = f.secret ? 'password' : 'text';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        if (f.secret) {
+          input.placeholder = saved ? `gespeichert ${saved} – leer lassen zum Behalten` : 'noch nicht hinterlegt';
+          input.value = secretsDraft[f.key] ?? '';
+          input.addEventListener('input', () => { secretsDraft[f.key] = input.value; removals.delete(f.key); changed(); });
+        } else {
+          input.placeholder = f.placeholder ?? '';
+          input.value = draft[f.key] ?? '';
+          input.addEventListener('input', () => { draft[f.key] = input.value; changed(); });
+        }
+        row.append(input);
+        if (f.secret && saved) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'ghost-button';
+          remove.textContent = removals.has(f.key) ? 'Wird entfernt' : 'Entfernen';
+          remove.disabled = removals.has(f.key);
+          remove.addEventListener('click', () => {
+            removals.add(f.key);
+            delete secretsDraft[f.key];
+            changed();
+            renderProviders();
+          });
+          row.append(remove);
+        }
+        label.append(row);
+        fields.append(label);
+      }
+      list.append(li);
+    });
+  }
+
+  function renderSilence() {
+    const v = Number(draft.silence_db);
+    $('#silence_db').value = v;
+    $('#silence-value').textContent = `${v.toFixed(1)} dBFS`;
+    $('#level-mark').style.left = `${toPct(v)}%`;
+  }
+  const toPct = db => Math.max(0, Math.min(100, (db + 70) / 50 * 100));
+
+  function render(state) {
+    if (!state.authenticated) return renderAuth(state);
+    server = state;
+    $('#auth').hidden = true;
+    $('#settings').hidden = false;
+    if (!draft) resetDraft();
+    renderProviders();
+    renderSilence();
+    $('#station').value = draft.station ?? '';
+    updateLevel(state.level, state.source);
+  }
+
+  function resetDraft() {
+    const s = server.settings;
+    draft = { providers: structuredClone(s.providers), silence_db: s.silence_db, station: s.station, acrcloud_host: s.acrcloud_host };
+    for (const k of Object.keys(secretsDraft)) delete secretsDraft[k];
+    removals.clear();
+    $('#savebar').hidden = true;
+  }
+
+  function changed() { $('#savebar').hidden = false; }
+
+  $('#silence_db').addEventListener('input', e => { draft.silence_db = Number(e.target.value); renderSilence(); changed(); });
+  $('#station').addEventListener('input', e => { draft.station = e.target.value; changed(); });
+  $('#discard').addEventListener('click', () => { resetDraft(); render(server); });
+
+  $('#settings').addEventListener('submit', async e => {
+    e.preventDefault();
+    const body = { ...draft };
+    // an empty field keeps the saved key; only "Entfernen" deletes it
+    for (const [k, v] of Object.entries(secretsDraft)) if (v.trim()) body[k] = v.trim();
+    for (const k of removals) body[k] = '';
+    try {
+      draft = null;
+      render(await api('PUT', 'api/settings', body));
+      showMessage('Gespeichert. Die Änderungen gelten sofort.');
+    } catch (err) { showMessage(err.message, 'error'); }
+  });
+
+  $('#pw-change').addEventListener('click', async () => {
+    try {
+      render(await api('POST', 'api/auth/password', { current: $('#pw-current').value, new: $('#pw-new').value }));
+      $('#pw-current').value = $('#pw-new').value = '';
+      showMessage('Passwort geändert. Andere Geräte sind jetzt abgemeldet.');
+    } catch (err) { showMessage(err.message, 'error'); }
+  });
+  $('#logout').addEventListener('click', async () => { draft = null; render(await api('POST', 'api/auth/logout')); });
+
+  // ── live level for calibration ───────────────────────────────────────────────
+
+  const SOURCE_TEXT = { music: 'Musik', paused: 'Pausiert', side_end: 'Seite zu Ende', offline: 'Kein Stream', starting: 'Startet …' };
+  let lastLevel = null;
+  function updateLevel(level, source) {
+    lastLevel = level;
+    $('#level-now').textContent = level == null ? '—' : `${level.toFixed(1)} dBFS`;
+    $('#level-fill').style.width = `${level == null ? 0 : toPct(level)}%`;
+    $('#source-now').textContent = SOURCE_TEXT[source] ?? '—';
+  }
+  $('#calibrate').addEventListener('click', () => {
+    if (lastLevel == null) return showMessage('Noch kein Pegel gemessen.', 'error');
+    draft.silence_db = Math.round((lastLevel + 6) * 2) / 2;
+    renderSilence();
+    changed();
+  });
+  setInterval(async () => {
+    if (!isActive() || $('#settings').hidden || document.hidden) return;
+    try {
+      const s = await (await fetch('api/status', { cache: 'no-store' })).json();
+      updateLevel(s.turntable?.level, s.turntable?.source);
+    } catch { /* the Pi may be restarting */ }
+  }, 1000);
+
+  // ── notifications (stored per device) ────────────────────────────────────────
+
+  const prefs = loadNotifyPrefs();
+  $('#notify-sound').checked = prefs.sound;
+  $('#notify-system').checked = prefs.system && systemNotificationsAvailable();
+  if (!systemNotificationsAvailable()) {
+    $('#notify-system').disabled = true;
+    $('#notify-system-hint').textContent = 'Braucht eine sichere Verbindung (HTTPS). Über http:// im Heimnetz erlauben Browser das nicht – Hinweis und Ton funktionieren trotzdem.';
+  }
+  $('#notify-sound').addEventListener('change', e => saveNotifyPrefs({ ...loadNotifyPrefs(), sound: e.target.checked }));
+  $('#notify-system').addEventListener('change', async e => {
+    let on = e.target.checked;
+    if (on && Notification.permission !== 'granted') on = (await Notification.requestPermission()) === 'granted';
+    e.target.checked = on;
+    saveNotifyPrefs({ ...loadNotifyPrefs(), system: on });
+  });
+
+  const refresh = () => api('GET', 'api/settings').then(render).catch(err => showMessage(err.message, 'error'));
+  refresh();
+
+  return {
+    /** true while the form has changes that were not saved */
+    isDirty: () => !$('#settings').hidden && !$('#savebar').hidden,
+    discard: () => { if (server) { resetDraft(); render(server); } },
+    refresh,
+  };
 }
-
-function renderSilence() {
-  const v = Number(draft.silence_db);
-  $('#silence_db').value = v;
-  $('#silence-value').textContent = `${v.toFixed(1)} dBFS`;
-  $('#level-mark').style.left = `${toPct(v)}%`;
-}
-const toPct = db => Math.max(0, Math.min(100, (db + 70) / 50 * 100));
-
-function render(state) {
-  if (!state.authenticated) return renderAuth(state);
-  server = state;
-  $('#auth').hidden = true;
-  $('#settings').hidden = false;
-  if (!draft) resetDraft();
-  renderProviders();
-  renderSilence();
-  $('#station').value = draft.station ?? '';
-  updateLevel(state.level, state.source);
-}
-
-function resetDraft() {
-  const s = server.settings;
-  draft = { providers: structuredClone(s.providers), silence_db: s.silence_db, station: s.station, acrcloud_host: s.acrcloud_host };
-  for (const k of Object.keys(secretsDraft)) delete secretsDraft[k];
-  removals.clear();
-  $('#savebar').hidden = true;
-}
-
-function changed() { $('#savebar').hidden = false; }
-
-$('#silence_db').addEventListener('input', e => { draft.silence_db = Number(e.target.value); renderSilence(); changed(); });
-$('#station').addEventListener('input', e => { draft.station = e.target.value; changed(); });
-$('#discard').addEventListener('click', () => { resetDraft(); render(server); });
-
-$('#settings').addEventListener('submit', async e => {
-  e.preventDefault();
-  const body = { ...draft };
-  // an empty field keeps the saved key; only "Entfernen" deletes it
-  for (const [k, v] of Object.entries(secretsDraft)) if (v.trim()) body[k] = v.trim();
-  for (const k of removals) body[k] = '';
-  try {
-    draft = null;
-    render(await api('PUT', 'api/settings', body));
-    showMessage('Gespeichert. Die Änderungen gelten sofort.');
-  } catch (err) { showMessage(err.message, 'error'); }
-});
-
-$('#pw-change').addEventListener('click', async () => {
-  try {
-    render(await api('POST', 'api/auth/password', { current: $('#pw-current').value, new: $('#pw-new').value }));
-    $('#pw-current').value = $('#pw-new').value = '';
-    showMessage('Passwort geändert. Andere Geräte sind jetzt abgemeldet.');
-  } catch (err) { showMessage(err.message, 'error'); }
-});
-$('#logout').addEventListener('click', async () => { draft = null; render(await api('POST', 'api/auth/logout')); });
-
-// ── live level for calibration ───────────────────────────────────────────────
-
-const SOURCE_TEXT = { music: 'Musik', paused: 'Pausiert', side_end: 'Seite zu Ende', offline: 'Kein Stream', starting: 'Startet …' };
-let lastLevel = null;
-function updateLevel(level, source) {
-  lastLevel = level;
-  $('#level-now').textContent = level == null ? '—' : `${level.toFixed(1)} dBFS`;
-  $('#level-fill').style.width = `${level == null ? 0 : toPct(level)}%`;
-  $('#source-now').textContent = SOURCE_TEXT[source] ?? '—';
-}
-$('#calibrate').addEventListener('click', () => {
-  if (lastLevel == null) return showMessage('Noch kein Pegel gemessen.', 'error');
-  draft.silence_db = Math.round((lastLevel + 6) * 2) / 2;
-  renderSilence();
-  changed();
-});
-setInterval(async () => {
-  if ($('#settings').hidden || document.hidden) return;
-  try {
-    const s = await (await fetch('api/status', { cache: 'no-store' })).json();
-    updateLevel(s.turntable?.level, s.turntable?.source);
-  } catch { /* the Pi may be restarting */ }
-}, 1000);
-
-// ── notifications (stored per device) ────────────────────────────────────────
-
-const prefs = loadNotifyPrefs();
-$('#notify-sound').checked = prefs.sound;
-$('#notify-system').checked = prefs.system && systemNotificationsAvailable();
-if (!systemNotificationsAvailable()) {
-  $('#notify-system').disabled = true;
-  $('#notify-system-hint').textContent = 'Braucht eine sichere Verbindung (HTTPS). Über http:// im Heimnetz erlauben Browser das nicht – Hinweis und Ton funktionieren trotzdem.';
-}
-$('#notify-sound').addEventListener('change', e => saveNotifyPrefs({ ...loadNotifyPrefs(), sound: e.target.checked }));
-$('#notify-system').addEventListener('change', async e => {
-  let on = e.target.checked;
-  if (on && Notification.permission !== 'granted') on = (await Notification.requestPermission()) === 'granted';
-  e.target.checked = on;
-  saveNotifyPrefs({ ...loadNotifyPrefs(), system: on });
-});
-
-api('GET', 'api/settings').then(render).catch(err => showMessage(err.message, 'error'));

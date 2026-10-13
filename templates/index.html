@@ -21,7 +21,7 @@
     <div class="masthead-right">
       <div id="on-air" class="on-air" data-live="unknown" role="status"><i aria-hidden="true"></i><span>Verbinde …</span></div>
       <time id="clock" class="clock"></time>
-      <a class="ghost-button icon-link" href="{{ url_for('settings_page') }}" aria-label="Einstellungen" title="Einstellungen">
+      <a id="open-settings" class="ghost-button icon-link" href="{{ url_for('settings_page') }}" aria-label="Einstellungen" title="Einstellungen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </a>
     </div>
@@ -118,6 +118,17 @@
       </section>
     </section>
   </main>
+
+  <!-- Settings open on top of the dashboard so the stream and the 3D deck keep running. -->
+  <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-dialog-title">
+    <div class="dialog-head">
+      <h2 id="settings-dialog-title">Einstellungen</h2>
+      <button id="close-settings" class="ghost-button" type="button">Schließen</button>
+    </div>
+    <div class="settings">
+      {% include "_settings_panel.html" %}
+    </div>
+  </dialog>
 
   <footer class="footer">VINYL · Open-Source-Dashboard für deinen Plattenspieler-Stream</footer>
 
