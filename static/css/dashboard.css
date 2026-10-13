@@ -458,7 +458,8 @@ body:has(.settings-dialog[open]) { overflow: hidden; }
 }
 .side-end strong { font: 400 22px var(--serif); color: #f1dcb9; }
 .side-end p { margin: 2px 0 0; color: #b9b4ac; font-size: 13px; }
-.side-end div { flex: 1; }
+.side-end > div:first-child { flex: 1; }
+.side-end-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
 @media (max-width: 760px) {
   .settings-grid { grid-template-columns: 1fr; }

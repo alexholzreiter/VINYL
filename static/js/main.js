@@ -11,14 +11,17 @@ const playerStatus = $('#player-status');
 let turntable = null;
 const stage = $('#stage');
 let source = 'starting';   // what the real turntable does, as heard by the Pi
+let flipped = false;       // "Platte gewendet" clicked; the Pi may still hear the run-out for a moment
 
 /**
- * The 3D deck mirrors the real turntable when the Pi can tell what it is doing.
- * Without that (no ffmpeg, stream offline) it simply follows this browser's playback.
+ * The 3D deck stays at rest until this browser plays the stream. While playing it
+ * mirrors the real turntable when the Pi can tell what it is doing (music, pause,
+ * side end); without that (no ffmpeg, stream offline) it simply plays.
  */
 function syncTurntable() {
-  const known = { music: 'play', paused: 'stop', side_end: 'side_end' }[source];
-  turntable?.setMode(known ?? (player.playing ? 'play' : 'stop'));
+  if (!player.playing) return turntable?.setMode('stop');
+  const real = flipped ? 'music' : source;
+  turntable?.setMode({ music: 'play', paused: 'stop', side_end: 'side_end' }[real] ?? 'play');
 }
 
 const messages = { loading: 'Verbinde …', playing: 'Live verbunden', paused: 'Bereit', error: 'Fehler' };
@@ -59,7 +62,14 @@ const idleText = {
   starting: 'Erkennung startet …',
 };
 const sideEndBanner = $('#side-end');
-$('#side-end-close').addEventListener('click', () => { sideEndBanner.hidden = true; });
+$('#side-end-later').addEventListener('click', () => { sideEndBanner.hidden = true; });
+$('#side-end-flip').addEventListener('click', () => {
+  sideEndBanner.hidden = true;
+  flipped = true;            // until the Pi itself hears something other than the run-out
+  turntable?.flipRecord();   // the deck turns the record over and continues on the new side
+  syncTurntable();
+  document.title = `VINYL · ${label.subtitle ?? ''}`;
+});
 
 async function showCover(url) {
   if (url === coverUrl) return;
@@ -97,6 +107,7 @@ startStatusPolling({
 
     const previous = source;
     source = s?.turntable?.source ?? 'offline';
+    if (flipped && source !== 'side_end') flipped = false;
     if (source !== previous) {
       syncTurntable();
       if (source === 'side_end') {
@@ -110,7 +121,7 @@ startStatusPolling({
         sideEndBanner.hidden = true;
       }
     }
-    document.title = source === 'side_end' ? '● Seite zu Ende · VINYL' : `VINYL · ${s?.station ?? ''}`;
+    document.title = source === 'side_end' && !flipped ? '● Seite zu Ende · VINYL' : `VINYL · ${s?.station ?? ''}`;
 
     const state = r && r.state !== 'off' ? (r.error ? 'error' : r.state) : null;
     recognitionChip.hidden = !state;
@@ -119,7 +130,7 @@ startStatusPolling({
       recognitionChip.textContent =
         state === 'error' ? `Titelerkennung: ${r.error}`
         : state === 'identifying' ? 'Erkenne Titel …'
-        : state === 'idle' ? idleText[source] ?? 'Erkennung pausiert'
+        : state === 'idle' ? idleText[flipped ? 'paused' : source] ?? 'Erkennung pausiert'
         : track ? `Erkannt über ${track.provider}` : 'Erkennung hört mit';
     }
 
