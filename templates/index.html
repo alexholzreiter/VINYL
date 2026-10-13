@@ -40,9 +40,17 @@
            aria-label="3D-Plattenspieler. Ziehen oder Pfeiltasten zum Drehen, Leertaste zum Abspielen.">
         <div class="stage-chrome stage-top">
           <span>Direct Drive · 33⅓</span>
-          <button id="closeup" class="ghost-button" type="button">Nahansicht</button>
+          <span class="stage-buttons">
+            <button id="tour" class="ghost-button" type="button" aria-pressed="false">Kamerafahrt</button>
+            <button id="closeup" class="ghost-button" type="button">Nahansicht</button>
+          </span>
         </div>
         <p id="stage-message" class="stage-message">Plattenspieler wird aufgebaut …</p>
+        <div class="letterbox" aria-hidden="true"></div>
+        <div id="caption" class="caption" aria-hidden="true">
+          <span id="caption-artist"></span>
+          <strong id="caption-title"></strong>
+        </div>
         <div class="stage-chrome stage-bottom">
           <span class="hint">Ziehen zum Drehen · Doppelklick für Nahansicht · Start-Taste antippen</span>
         </div>

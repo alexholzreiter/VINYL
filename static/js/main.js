@@ -89,6 +89,10 @@ startStatusPolling({
     $('#now-title').textContent = track?.title || s?.title || (live ? 'Live vom Plattenspieler' : 'Gerade läuft nichts');
     $('#now-meta').textContent = track ? [track.artist, track.album, track.year].filter(Boolean).join(' · ') : '';
     showCover(track?.cover ?? null);
+    // music-video caption during the camera tour
+    $('#caption-artist').textContent = track?.artist ?? s?.station ?? '';
+    $('#caption-title').textContent = track?.title ?? (live ? 'Live vom Plattenspieler' : '');
+    $('#caption').classList.toggle('show', Boolean(track || live));
 
     const previous = source;
     source = s?.turntable?.source ?? 'offline';
@@ -163,9 +167,20 @@ setInterval(tickClock, 10000);
 
 // ── 3D turntable (loaded last; the dashboard works without WebGL) ────────────
 const stage = $('#stage');
+const tourButton = $('#tour');
 import('./turntable/index.js')
   .then(({ createTurntable }) => {
-    turntable = createTurntable(stage, { stationName: 'VINYL', onToggle: () => player.toggle() });
+    turntable = createTurntable(stage, {
+      stationName: 'VINYL',
+      onToggle: () => player.toggle(),
+      onTourChange: touring => {
+        stage.dataset.tour = touring;
+        tourButton.setAttribute('aria-pressed', String(touring));
+        tourButton.textContent = touring ? 'Fahrt beenden' : 'Kamerafahrt';
+        if (touring) stage.focus({ preventScroll: true });   // so Escape ends it
+      },
+    });
+    tourButton.addEventListener('click', () => turntable.toggleTour());
     if (label.subtitle || label.image) turntable.setLabel(label);
     syncTurntable();
     stage.dataset.ready = 'true';

@@ -1,9 +1,10 @@
 // Public entry point: builds the scene and drives the turntable's mechanics.
 import * as THREE from 'three';
 import { createRenderer, createStudio } from './studio.js';
-import { buildTurntable, armAngleForRadius, LAYOUT } from './parts.js';
+import { buildTurntable, armAngleForRadius, stylusLocal, LAYOUT } from './parts.js';
 import { RECORD } from './textures.js';
 import { createOrbit } from './orbit.js';
+import { createTour } from './tour.js';
 
 const RPM33 = (33 + 1 / 3) / 60 * Math.PI * 2;   // rad/s
 const SIDE_SECONDS = 22 * 60;                     // how long the arm takes to cross one side
@@ -40,7 +41,7 @@ function sequence(state, steps, done) {
   };
 }
 
-export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) {
+export function createTurntable(host, { stationName = 'VINYL', onToggle, onTourChange } = {}) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = createRenderer(host);
   const { scene } = createStudio(renderer);
@@ -49,7 +50,12 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
   scene.add(deck.root);
   deck.record.rotation.x = 0.0015;   // a hint of warp: the record rocks gently as it turns
 
-  const orbit = createOrbit(camera, host, { reducedMotion });
+  // the tour follows the stylus, wherever the arm currently is
+  const stylusWorld = new THREE.Vector3();
+  const tour = createTour(camera, {
+    stylus: () => deck.arm.lift.localToWorld(stylusWorld.copy(stylusLocal())),
+  }, { reducedMotion });
+  const orbit = createOrbit(camera, host, { reducedMotion, tour, onTourChange });
 
   // Mechanical state.
   const state = {
@@ -231,5 +237,6 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
       deck.label.update({ title: stationName, subtitle: subtitle ?? undefined, image: image ?? undefined });
     },
     toggleCloseup: () => orbit.toggleCloseup(),
+    toggleTour: () => (orbit.touring ? orbit.stopTour() : orbit.startTour()),
   };
 }

@@ -11,6 +11,10 @@ Turntable → USB audio interface → DarkIce → Icecast2 → VINYL (Flask) →
   with track bands and an anisotropic groove sheen, a cueing tonearm that
   lifts, swings in and lowers, direct-drive spin-up, a working strobe and
   image-based studio lighting. No image or model files.
+- **Camera tour** ("Kamerafahrt"): a music-video style flight through seven
+  shots — stylus macro, grazing pass over the grooves, top-down on the spinning
+  label, along the tonearm, the strobe — with widescreen bars and the current
+  song as caption.
 - **Live player** that proxies the Icecast stream through the dashboard, so
   only one port needs to be reachable.
 - **Analog VU meters** with a true VU scale and needle ballistics
@@ -134,7 +138,7 @@ static/js/turntable/            the 3D deck
   ├─ parts.js                   geometry (plinth, platter, record, tonearm …)
   ├─ textures.js                procedural textures and the record label
   ├─ studio.js                  renderer, environment lighting, shadows
-  └─ orbit.js                   camera controls
+  ├─ orbit.js                   camera controls
 static/vendor/three/            pinned three.js build
 ```
 
