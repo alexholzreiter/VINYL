@@ -294,6 +294,7 @@ a.ghost-button { text-decoration: none; display: inline-flex; align-items: cente
   font: 14px var(--sans);
 }
 .field input:focus { border-color: var(--gold-deep); outline: none; }
+.field input::placeholder { color: #5f5d59; font-style: italic; }
 .field input[type="range"] { accent-color: var(--gold); width: 100%; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row input { flex: 1; }

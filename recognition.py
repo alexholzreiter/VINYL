@@ -469,6 +469,7 @@ class ProviderChain:
             self.errors.pop(provider.name, None)
             if track:
                 return track
+            log.info('%s: no match', provider.label)
         if failures and failures == len(self.providers):
             raise ProviderError('Alle Erkennungsdienste melden Fehler')
         return None
@@ -610,8 +611,9 @@ class TurntableListener:
 
     def __init__(self, source: str, *, loop_file: bool = False, ffmpeg: str | None = None,
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
-                 on_request=None, scheduler: Scheduler | None = None):
+                 on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None):
         self.stream_url = source
+        self.state_dir = state_dir
         self.loop_file = loop_file
         self.ffmpeg = ffmpeg or shutil.which('ffmpeg')
         self.detector = LevelDetector(threshold_db=threshold_db)
@@ -632,6 +634,49 @@ class TurntableListener:
         self.track_started_at: float | None = None
         self._frames = 0
         self._stop = threading.Event()
+        self._restore()
+
+    # ── last track survives restarts ─────────────────────────────────────────
+    RESTORE_MAX_AGE = 30 * 60
+
+    def _state_paths(self):
+        base = os.fspath(self.state_dir)
+        return os.path.join(base, 'nowplaying.json'), os.path.join(base, 'cover.bin')
+
+    def _persist(self):
+        if not self.state_dir:
+            return
+        meta_path, cover_path = self._state_paths()
+        try:
+            os.makedirs(self.state_dir, exist_ok=True)
+            with self.lock:
+                track, cover = self.track, self.cover
+            meta = {'track': asdict(track) if track else None, 'cover_type': cover[1] if cover else None}
+            with open(meta_path + '.tmp', 'w') as f:
+                json.dump(meta, f)
+            os.replace(meta_path + '.tmp', meta_path)
+            if cover:
+                with open(cover_path, 'wb') as f:
+                    f.write(cover[0])
+        except OSError as err:
+            log.warning('Could not save the current track: %s', err)
+
+    def _restore(self):
+        if not self.state_dir:
+            return
+        meta_path, cover_path = self._state_paths()
+        try:
+            with open(meta_path) as f:
+                meta = json.load(f)
+            data = meta.get('track')
+            if not data or time.time() - data.get('recognized_at', 0) > self.RESTORE_MAX_AGE:
+                return
+            self.track = Track(**data)
+            if meta.get('cover_type'):
+                with open(cover_path, 'rb') as f:
+                    self.cover = (f.read(), meta['cover_type'])
+        except (OSError, ValueError, TypeError):
+            pass
 
     # ── configuration (called from the settings page) ─────────────────────────
     def configure(self, providers: list[Provider], threshold_db: float):
@@ -775,4 +820,5 @@ class TurntableListener:
         else:
             cover = DemoProvider.cover if track.provider == 'Demo' else find_cover(track, self.http)
             self._set(track=track, cover=cover, error=None, identifying=False)
+            self._persist()
             log.info('Now playing: %s – %s (%s)', track.artist, track.title, track.provider)

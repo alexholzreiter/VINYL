@@ -21,7 +21,7 @@ const PROVIDERS = {
   acrcloud: {
     name: 'ACRCloud', badge: 'Testphase',
     fields: [
-      { key: 'acrcloud_host', label: 'Host', placeholder: 'identify-eu-west-1.acrcloud.com' },
+      { key: 'acrcloud_host', label: 'Host', placeholder: 'aus der Konsole kopieren, z. B. identify-eu-west-1.acrcloud.com' },
       { key: 'acrcloud_key', label: 'Access Key', secret: true },
       { key: 'acrcloud_secret', label: 'Access Secret', secret: true },
     ],
@@ -86,11 +86,11 @@ export function initSettings({ isActive = () => true } = {}) {
 
   function providerState(p, status, usage) {
     const meta = PROVIDERS[p.id];
-    const configured = meta.fields.every(f => f.secret ? server.settings.secrets[f.key] : server.settings[f.key]);
+    const missing = meta.fields.filter(f => !(f.secret ? server.settings.secrets[f.key] : server.settings[f.key])).map(f => f.label);
     const live = status.find(s => s.id === p.id);
     const parts = [];
     if (!p.enabled) parts.push('Aus');
-    else if (!configured) parts.push('Zugangsdaten fehlen');
+    else if (missing.length) parts.push(`Inaktiv – es fehlt: ${missing.join(', ')}`);
     else if (live?.on_hold_until) {
       const until = new Date(live.on_hold_until * 1000).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
       parts.push(`Pausiert bis ${until}${live.error ? ` – ${live.error}` : ''}`);

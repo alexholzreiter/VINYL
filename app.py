@@ -33,7 +33,8 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict'
 
 listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(DEMO_AUDIO),
                              threshold_db=float(store.get('silence_db')),
-                             providers=build_providers(store), on_request=store.count_request)
+                             providers=build_providers(store), on_request=store.count_request,
+                             state_dir=default_path().parent)
 _listener_started = False
 
 

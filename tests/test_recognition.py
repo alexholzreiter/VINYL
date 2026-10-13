@@ -498,3 +498,21 @@ def test_fpcalc_fingerprint_survives_its_end_of_file_warning(tmp_path):
                       'echo "ERROR: Error decoding audio frame (End of file)" >&2\nexit 3\n')
     script.chmod(0o755)
     assert rec.AcoustidProvider('key', fpcalc=str(script)).fingerprint(b'wav') == 'AQAA'
+
+
+def test_last_track_and_cover_survive_a_restart(tmp_path):
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Addicted to Chaos', 'Megadeth', duration=300)
+    first = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], state_dir=tmp_path)
+    with mock.patch.object(rec, 'find_cover', return_value=(b'img', 'image/jpeg')):
+        first._identify(b'', elapsed=14.0)
+    second = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], state_dir=tmp_path)
+    assert second.snapshot()['recognition']['track']['title'] == 'Addicted to Chaos'
+    assert second.cover_image() == (b'img', 'image/jpeg')
+
+
+def test_stale_last_track_is_not_restored(tmp_path):
+    (tmp_path / 'nowplaying.json').write_text(
+        '{"track": {"title": "Old", "artist": "A", "recognized_at": 0}, "cover_type": null}')
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', state_dir=tmp_path)
+    assert listener.track is None
