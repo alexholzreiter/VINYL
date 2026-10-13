@@ -528,10 +528,12 @@ def test_stale_last_track_is_not_restored(tmp_path):
     assert listener.track is None
 
 
-def test_auto_return_turns_a_long_pause_into_side_end():
+def test_auto_return_turns_a_long_silence_into_side_end():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg', auto_return=True, min_side_seconds=20)
     t = feed(listener, loud(25))
-    feed(listener, pcm_frames(27), t)
+    t = feed(listener, pcm_frames(40), t)
+    assert listener.source == 'paused'                 # 40 s could still be a quiet passage
+    feed(listener, pcm_frames(21), t)
     assert listener.source == 'side_end' and listener.rpm is None
 
 
@@ -548,7 +550,7 @@ def test_music_time_survives_a_pause_and_resets_after_side_end():
     t = feed(listener, pcm_frames(27), t)        # a pause in the middle of the side
     assert listener.source == 'paused'
     t = feed(listener, loud(12), t)              # 24 s of music on this side now
-    t = feed(listener, pcm_frames(27), t)
+    t = feed(listener, pcm_frames(61), t)
     assert listener.source == 'side_end'
     t = feed(listener, loud(3), t)               # record turned over
     assert listener.source == 'music' and listener.music_seconds < 5
@@ -622,3 +624,31 @@ def test_same_title_from_another_service_is_the_same_song(tmp_path):
     assert history.totals() == {'albums': 1, 'plays': 1}
     assert rec.same_song(rec.Track('Elysian Fields (Remastered 2004)', 'A'), rec.Track('elysian fields', 'B'))
     assert not rec.same_song(rec.Track('Victory', 'A'), rec.Track('Black Curtains', 'A'))
+
+
+
+def test_no_pause_while_a_recognised_song_is_still_running():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Race to Libertalia', 'Henry Jackman', duration=300, offset=20)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider], auto_return=True, min_side_seconds=10)
+    with mock.patch.object(rec.threading, 'Thread'):
+        t = feed(listener, loud(20), t0=rec.time.monotonic())
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=20, heard_at=t)
+    feed(listener, pcm_frames(40), t)                   # a 40 s pianissimo, 4 minutes left in the song
+    assert listener.source == 'music'
+
+
+def test_silence_that_outlasts_the_song_becomes_a_pause():
+    provider = FakeProvider('p')
+    provider.identify = lambda wav: rec.Track('Race to Libertalia', 'Henry Jackman', duration=80, offset=20)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[provider])
+    with mock.patch.object(rec.threading, 'Thread'):
+        t = feed(listener, loud(20), t0=rec.time.monotonic())
+    with mock.patch.object(rec, 'find_cover', return_value=None):
+        listener._identify(b'', elapsed=20, heard_at=t)
+    t = feed(listener, pcm_frames(30), t)              # 60 s were left: still "running"
+    assert listener.source == 'music'
+    listener.track_ends_at = t - 30                    # the song has long ended, silence goes on
+    feed(listener, pcm_frames(1), t)
+    assert listener.source == 'paused'

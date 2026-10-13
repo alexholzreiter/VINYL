@@ -637,7 +637,8 @@ class TurntableListener:
     def __init__(self, source: str, *, loop_file: bool = False, ffmpeg: str | None = None,
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
                  on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
-                 auto_return: bool = False, min_side_seconds: float = 240, on_track=None):
+                 auto_return: bool = False, min_side_seconds: float = 240, on_track=None,
+                 auto_return_silence: float = 60):
         self.stream_url = source
         self.on_track = on_track     # called with (track, cover) for every newly recognised song
         # Turntables with auto-return lift the arm at the end of a side, so there is no
@@ -656,6 +657,10 @@ class TurntableListener:
         self.http = requests.Session()
         self.buffer: deque[bytes] = deque(maxlen=round(BUFFER_SECONDS / FRAME_SECONDS))
         self.levels: deque[float] = deque(maxlen=10)
+        self.quiet_levels: deque[float] = deque(maxlen=900)   # the current silent stretch, for the log
+        # after an auto-return the arm stays up until someone turns the record over, so a
+        # side end needs a long silence; quiet passages in music are much shorter
+        self.auto_return_frames = round(auto_return_silence / FRAME_SECONDS)
         self.lock = threading.Lock()
         self.source = 'starting'
         self.rpm: int | None = None
@@ -771,10 +776,21 @@ class TurntableListener:
             for k, v in values.items():
                 setattr(self, k, v)
 
+    def _song_still_running(self, now: float) -> bool:
+        """A recognised song whose known length says it can't be over yet."""
+        return bool(self.track and self.track_ends_at and self.is_current(now)
+                    and self.track_ends_at - now > 15)
+
     def _change(self, source: str, rpm: int | None = None):
         if source != self.source:
             how = f' ({rpm} rpm run-out)' if rpm else ' (auto-return)' if source == 'side_end' else ''
-            log.info('Turntable: %s%s after %.0f s of music on this side', source, how, self.music_seconds)
+            quiet = ''
+            if source in ('paused', 'side_end') and self.quiet_levels:
+                q = sorted(self.quiet_levels)
+                spread = (sum((x - median(q)) ** 2 for x in q) / len(q)) ** 0.5
+                quiet = (f'; silence {len(q) * FRAME_SECONDS:.0f} s: min {q[0]:.1f}, median {median(q):.1f}, '
+                         f'max {q[-1]:.1f} dBFS, spread {spread:.1f} dB')
+            log.info('Turntable: %s%s after %.0f s of music on this side%s', source, how, self.music_seconds, quiet)
         self._set(source=source, rpm=rpm)
 
     def _command(self) -> list[str]:
@@ -816,6 +832,10 @@ class TurntableListener:
 
         if self.source == 'music' and not self.detector.silent:
             self.music_seconds += FRAME_SECONDS
+        if level < self.detector.threshold:
+            self.quiet_levels.append(level)
+        elif self.detector.loud >= self.detector.confirm_frames:
+            self.quiet_levels.clear()
 
         if event == 'track_start':
             self.runout.reset()
@@ -825,11 +845,20 @@ class TurntableListener:
                 self.music_seconds = 0.0     # the record was turned over
             self._change(source='music', rpm=None)
         elif event == 'paused':
-            self.scheduler.stopped()
-            if self.auto_return and self.music_seconds >= self.min_side_seconds:
-                self._change(source='side_end', rpm=None)
+            if self._song_still_running(now):
+                log.info('Quiet for %.0f s, but %s is still running: no pause', self.detector.quiet * FRAME_SECONDS,
+                         self.track.title)
             else:
+                self.scheduler.stopped()
                 self._change(source='paused')
+        elif (self.source == 'music' and self.detector.quiet >= self.detector.pause_frames
+              and not self._song_still_running(now)):
+            # still silent after the recognised song's expected end: now it is a pause
+            self.scheduler.stopped()
+            self._change(source='paused')
+        elif (self.source == 'paused' and self.auto_return and self.music_seconds >= self.min_side_seconds
+              and self.detector.quiet >= self.auto_return_frames):
+            self._change(source='side_end', rpm=None)
         elif self.source in ('starting', 'offline') and self.detector.quiet >= self.detector.pause_frames:
             self._change(source='paused')
 
@@ -870,7 +899,9 @@ class TurntableListener:
     def _mark_heard(self, track: Track, heard_at: float | None):
         self.track_heard_at = heard_at
         remaining = (track.duration - track.offset) if track.duration and track.offset is not None else None
-        self.track_ends_at = time.monotonic() + remaining if remaining and remaining > 0 else None
+        # the offset refers to the end of the snippet, i.e. when it was heard
+        base = heard_at if heard_at is not None else time.monotonic()
+        self.track_ends_at = base + remaining if remaining and remaining > 0 else None
 
     def _identify(self, pcm: bytes, elapsed: float | None, heard_at: float | None = None):
         heard_at = time.monotonic() if heard_at is None else heard_at
