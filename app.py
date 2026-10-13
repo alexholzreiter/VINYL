@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import time
 from datetime import datetime, timezone
 
 import requests
-from flask import Flask, Response, abort, jsonify, render_template, stream_with_context
+from flask import Flask, Response, abort, jsonify, render_template, request, session, stream_with_context
 
-from recognition import RecognitionService, provider_from_env
+from recognition import TurntableListener, build_providers
+from settings import SettingsStore, default_path
 
 ICECAST_URL = os.environ.get('VINYL_ICECAST_URL', 'http://127.0.0.1:8000').rstrip('/')
 MOUNT = '/' + os.environ.get('VINYL_MOUNT', '/rapi.mp3').lstrip('/')
@@ -18,20 +20,25 @@ SERVICES = ('icecast2', 'darkice')
 # Development aid: loop a local MP3 as if it were the live stream (no Pi needed).
 DEMO_AUDIO = os.environ.get('VINYL_DEMO_AUDIO')
 
-app = Flask(__name__)
+store = SettingsStore(default_path())
 
-recognizer = RecognitionService(DEMO_AUDIO or ICECAST_URL + MOUNT, provider_from_env(),
-                                loop_file=bool(DEMO_AUDIO))
-_recognizer_started = False
+app = Flask(__name__)
+app.secret_key = store.secret_key()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict')
+
+listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(DEMO_AUDIO),
+                             threshold_db=float(store.get('silence_db')),
+                             providers=build_providers(store), on_request=store.count_request)
+_listener_started = False
 
 
 @app.before_request
-def start_recognizer():
+def start_listener():
     # started lazily so importing the app (tests, WSGI servers) has no side effects
-    global _recognizer_started
-    if not _recognizer_started:
-        _recognizer_started = True
-        recognizer.start()
+    global _listener_started
+    if not _listener_started:
+        _listener_started = True
+        listener.start()
 
 
 def service_active(name: str) -> bool:
@@ -106,9 +113,19 @@ def icecast_source() -> dict:
         return {}
 
 
+def station_name(icecast_name: str | None = None) -> str:
+    """A name saved in the settings wins, then Icecast's server name, then the default."""
+    return store.saved('station') or icecast_name or store.get('station') or STATION
+
+
 @app.get('/')
 def home():
-    return render_template('index.html', station=STATION, mount=MOUNT)
+    return render_template('index.html', station=station_name(), mount=MOUNT)
+
+
+@app.get('/settings')
+def settings_page():
+    return render_template('settings.html', station=station_name())
 
 
 def demo_source() -> dict:
@@ -132,6 +149,7 @@ def status():
     source = demo_source() if DEMO_AUDIO else icecast_source()
     since, stream_uptime = parse_stream_start(source.get('stream_start', ''))
     services = {name: service_active(name) for name in SERVICES}
+    turntable = listener.snapshot()
     return jsonify(
         icecast=services['icecast2'],
         darkice=services['darkice'],
@@ -139,7 +157,7 @@ def status():
         listeners=source.get('listeners', 0),
         peak=source.get('listener_peak', 0),
         bitrate=source.get('bitrate', 0),
-        station=source.get('server_name') or STATION,
+        station=station_name(source.get('server_name')),
         title=source.get('title') or None,
         mount=MOUNT,
         since=since,
@@ -147,17 +165,115 @@ def status():
         sysup=system_uptime(),
         temp=cpu_temperature(),
         ram=memory_percent(),
-        recognition=recognizer.snapshot(),
+        turntable={k: turntable[k] for k in ('source', 'rpm', 'level')},
+        recognition={k: v for k, v in turntable['recognition'].items() if k != 'providers'},
     )
 
 
 @app.get('/api/cover')
 def cover():
-    image = recognizer.cover_image()
+    image = listener.cover_image()
     if not image:
         abort(404)
     data, content_type = image
     return Response(data, content_type=content_type, headers={'Cache-Control': 'public, max-age=86400'})
+
+
+# ── settings API ─────────────────────────────────────────────────────────────
+
+def same_origin() -> bool:
+    """Mutating calls must come from our own page (custom header + matching origin)."""
+    if request.headers.get('X-Vinyl') != '1':
+        return False
+    origin = request.headers.get('Origin')
+    return origin is None or origin.split('://', 1)[-1] == request.host
+
+
+def require_admin():
+    if not same_origin():
+        abort(403)
+    if not session.get('admin'):
+        abort(401)
+
+
+def apply_settings():
+    listener.configure(build_providers(store), float(store.get('silence_db')))
+
+
+@app.get('/api/settings')
+def get_settings():
+    state = {'has_password': store.has_password, 'authenticated': bool(session.get('admin'))}
+    if not session.get('admin'):
+        return jsonify(state)
+    snapshot = listener.snapshot()
+    return jsonify(**state, settings=store.public(), level=snapshot['level'], source=snapshot['source'],
+                   providers=snapshot['recognition']['providers'], fpcalc=bool(shutil.which('fpcalc')))
+
+
+@app.put('/api/settings')
+def put_settings():
+    require_admin()
+    try:
+        store.update(request.get_json(force=True) or {})
+    except (ValueError, TypeError) as err:
+        return jsonify(error=str(err)), 400
+    apply_settings()
+    return get_settings()
+
+
+@app.post('/api/auth/setup')
+def auth_setup():
+    if not same_origin():
+        abort(403)
+    if store.has_password:
+        return jsonify(error='Es gibt bereits ein Passwort.'), 409
+    try:
+        store.set_password((request.get_json(force=True) or {}).get('password', ''))
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+    app.secret_key = store.secret_key()
+    session.clear()
+    session['admin'] = True
+    return get_settings()
+
+
+@app.post('/api/auth/login')
+def auth_login():
+    if not same_origin():
+        abort(403)
+    try:
+        ok = store.check_password((request.get_json(force=True) or {}).get('password', ''))
+    except PermissionError as err:
+        return jsonify(error=str(err)), 429
+    if not ok:
+        return jsonify(error='Falsches Passwort.'), 401
+    session.clear()
+    session['admin'] = True
+    return get_settings()
+
+
+@app.post('/api/auth/logout')
+def auth_logout():
+    if not same_origin():
+        abort(403)
+    session.clear()
+    return jsonify(has_password=store.has_password, authenticated=False)
+
+
+@app.post('/api/auth/password')
+def auth_password():
+    require_admin()
+    data = request.get_json(force=True) or {}
+    if not store.check_password(data.get('current', '')):
+        return jsonify(error='Das aktuelle Passwort stimmt nicht.'), 401
+    try:
+        store.set_password(data.get('new', ''))
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+    app.secret_key = store.secret_key()
+    session.clear()
+    session['admin'] = True
+    return get_settings()
 
 
 @app.get('/audio')

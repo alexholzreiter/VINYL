@@ -9,12 +9,15 @@
 - [x] Mobile camera framing
 - [x] Demo mode (`VINYL_DEMO_AUDIO`) for development without a Pi
 - [x] License (MIT)
-- [x] Track recognition (AudD / ACRCloud), gap detection, cover art as record label
+- [x] Track recognition (AudD / ACRCloud / AcoustID) with automatic fallback, cover art as record label
+- [x] Settings page with admin password
+- [x] Pause and end-of-side detection (run-out groove click), mirrored by the 3D deck
 
 ## Next
 
 - [ ] Verify recognition against real records on the Pi; tune the silence threshold
-- [ ] AcoustID / Chromaprint as a free, open provider (works best from the start of a song)
+- [ ] Measure how often AcoustID matches on real records; drop it if it never does
+- [ ] HTTPS (e.g. Caddy with a local CA) so system notifications work on phones
 - [ ] Animate a record change in 3D when a new album is recognised
 - [ ] Recently played list
 - [ ] Optional vinyl crackle layer

@@ -58,11 +58,13 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
     angle: 0,             // platter rotation
     yaw: deck.angles.park,
     lift: 0,              // 0 = resting (on record or arm rest), 1 = cued up
-    mode: 'parked',       // parked | cueing | tracking | returning
-    trackTime: 0,
+    mode: 'parked',       // parked | cueing | tracking | runout | returning
+    trackTime: 0,         // how far into the side the arm has travelled
+    newSide: true,        // after a side ends, the next play starts at the lead-in
     press: 0,             // start button travel, 0..1
   };
   let motion = null;
+  let target = 'stop';   // the last requested mode; repeated requests are ignored
 
   const speed = reducedMotion ? 0.25 : 1;
   const cueTo = (yawTarget, onArrive) => {
@@ -73,16 +75,21 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
     ], onArrive);
   };
 
+  const radiusAt = progress => THREE.MathUtils.lerp(RECORD.leadIn - 0.15, RECORD.runOut + 0.1, progress);
+  const progressNow = () => Math.min(0.97, state.trackTime / SIDE_SECONDS);
+
+  // Each command takes over from whatever motion is running (sequence() starts from current values).
   function play() {
-    if (state.mode === 'cueing' || state.mode === 'tracking') return;
+    if (state.newSide) state.trackTime = 0;
+    state.newSide = false;
     state.motorOn = true;
     state.mode = 'cueing';
-    state.trackTime = 0;
-    cueTo(() => deck.angles.leadIn, () => { state.mode = 'tracking'; });
+    // resume where the arm left the record, like lowering the cue lever again
+    cueTo(() => armAngleForRadius(radiusAt(progressNow())), () => { state.mode = 'tracking'; });
   }
 
   function stop() {
-    if (state.mode === 'parked' || state.mode === 'returning') return;
+    if (state.mode === 'parked') return;
     state.mode = 'returning';
     motion = sequence(state, [
       { key: 'lift', to: () => 1, duration: 0.45 * speed, ease: ease.out },
@@ -90,6 +97,20 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
       { key: 'lift', to: () => 0, duration: 0.6 * speed, ease: ease.out },
     ], () => { state.mode = 'parked'; });
     state.motorOn = false;
+  }
+
+  /** The side has run out: the stylus rides the locked groove until someone lifts it. */
+  function sideEnd() {
+    state.motorOn = true;
+    state.newSide = true;
+    const arrive = () => { state.mode = 'runout'; };
+    if (state.mode === 'tracking') {
+      state.mode = 'cueing';
+      motion = sequence(state, [{ key: 'yaw', to: () => deck.angles.runOut, duration: 2.5 * speed }], arrive);
+    } else {
+      state.mode = 'cueing';
+      cueTo(() => deck.angles.runOut, arrive);
+    }
   }
 
   // ── picking: start button and cue lever toggle playback ────────────────────
@@ -143,21 +164,14 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
 
     if (state.mode === 'tracking') {
       state.trackTime += dt;
-      const progress = state.trackTime / SIDE_SECONDS;
-      if (progress >= 1) {
-        // end of the side: lift and drop back on the lead-in, like a repeat function
-        state.mode = 'cueing';
-        state.trackTime = 0;
-        cueTo(() => deck.angles.leadIn, () => { state.mode = 'tracking'; });
-      } else {
-        const radius = THREE.MathUtils.lerp(RECORD.leadIn - 0.15, RECORD.runOut + 0.1, progress);
-        state.yaw = armAngleForRadius(radius);
-      }
+      state.yaw = armAngleForRadius(radiusAt(progressNow()));
     }
 
     // Arm: yaw plus a tiny lateral wobble from record eccentricity while in the groove.
-    const inGroove = state.mode === 'tracking' ? 1 : 0;
-    arm.yaw.rotation.y = state.yaw + inGroove * Math.sin(state.angle) * 0.0012;
+    // The run-out groove is eccentric, so there the arm swings visibly once per turn.
+    const inGroove = state.mode === 'tracking' || state.mode === 'runout' ? 1 : 0;
+    const swing = state.mode === 'runout' ? 0.012 : 0.0012;
+    arm.yaw.rotation.y = state.yaw + inGroove * Math.sin(state.angle) * swing;
     const warp = inGroove * Math.sin(state.angle + 1.1) * 0.0015 * 10 / 23;
     arm.lift.rotation.x = -state.lift * LIFT_PITCH - warp;
 
@@ -206,7 +220,12 @@ export function createTurntable(host, { stationName = 'VINYL', onToggle } = {}) 
   host.vinyl = { scene, camera, renderer, state, deck, orbit };
 
   return {
-    setPlaying(on) { on ? play() : stop(); },
+    /** 'play' | 'stop' | 'side_end' */
+    setMode(mode) {
+      if (mode === target) return;
+      target = mode;
+      ({ play, stop, side_end: sideEnd })[mode]?.();
+    },
     /** subtitle: station name; image: a loaded cover, which turns the label into a picture label */
     setLabel({ subtitle, image } = {}) {
       deck.label.update({ title: stationName, subtitle: subtitle ?? undefined, image: image ?? undefined });

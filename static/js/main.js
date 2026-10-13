@@ -1,6 +1,7 @@
 import { createPlayer } from './dashboard/player.js';
 import { createVuMeter } from './dashboard/vu.js';
 import { startStatusPolling } from './dashboard/status.js';
+import { announceSideEnd } from './dashboard/notify.js';
 
 const $ = sel => document.querySelector(sel);
 
@@ -8,6 +9,16 @@ const $ = sel => document.querySelector(sel);
 const playButton = $('#play');
 const playerStatus = $('#player-status');
 let turntable = null;
+let source = 'starting';   // what the real turntable does, as heard by the Pi
+
+/**
+ * The 3D deck mirrors the real turntable when the Pi can tell what it is doing.
+ * Without that (no ffmpeg, stream offline) it simply follows this browser's playback.
+ */
+function syncTurntable() {
+  const known = { music: 'play', paused: 'stop', side_end: 'side_end' }[source];
+  turntable?.setMode(known ?? (player.playing ? 'play' : 'stop'));
+}
 
 const messages = { loading: 'Verbinde …', playing: 'Live verbunden', paused: 'Bereit', error: 'Fehler' };
 const player = createPlayer($('#audio'), {
@@ -16,7 +27,7 @@ const player = createPlayer($('#audio'), {
     playButton.setAttribute('aria-pressed', String(state === 'playing' || state === 'loading'));
     playButton.setAttribute('aria-label', state === 'playing' ? 'Stream pausieren' : 'Stream abspielen');
     playerStatus.textContent = state === 'error' ? `${messages.error}: ${detail}` : messages[state];
-    turntable?.setPlaying(state === 'playing' || state === 'loading');
+    syncTurntable();
   },
 });
 playButton.addEventListener('click', () => player.toggle());
@@ -40,12 +51,14 @@ const coverWrap = $('#np-cover-wrap'), coverImg = $('#np-cover');
 const label = { subtitle: null, image: null };
 let coverUrl = null;
 
-const recognitionText = {
-  listening: 'Titelerkennung hört mit',
-  identifying: 'Erkenne Titel …',
-  offline: 'Titelerkennung wartet auf den Stream',
-  starting: 'Titelerkennung startet …',
+const idleText = {
+  paused: 'Erkennung pausiert – Plattenspieler steht',
+  side_end: 'Erkennung pausiert – Seite zu Ende',
+  offline: 'Erkennung wartet auf den Stream',
+  starting: 'Erkennung startet …',
 };
+const sideEndBanner = $('#side-end');
+$('#side-end-close').addEventListener('click', () => { sideEndBanner.hidden = true; });
 
 async function showCover(url) {
   if (url === coverUrl) return;
@@ -77,12 +90,32 @@ startStatusPolling({
     $('#now-meta').textContent = track ? [track.artist, track.album, track.year].filter(Boolean).join(' · ') : '';
     showCover(track?.cover ?? null);
 
+    const previous = source;
+    source = s?.turntable?.source ?? 'offline';
+    if (source !== previous) {
+      syncTurntable();
+      if (source === 'side_end') {
+        const rpm = s.turntable.rpm === 45 ? '45' : '33⅓';
+        $('#side-end-text').textContent = track
+          ? `Zuletzt lief „${track.title}“ von ${track.artist}. Die Nadel dreht in der Auslaufrille (${rpm}).`
+          : `Die Nadel dreht in der Auslaufrille (${rpm}). Zeit zum Umdrehen.`;
+        sideEndBanner.hidden = false;
+        if (previous !== 'starting') announceSideEnd(track);
+      } else {
+        sideEndBanner.hidden = true;
+      }
+    }
+    document.title = source === 'side_end' ? '● Seite zu Ende · VINYL' : `VINYL · ${s?.station ?? ''}`;
+
     const state = r && r.state !== 'off' ? (r.error ? 'error' : r.state) : null;
     recognitionChip.hidden = !state;
     if (state) {
-      recognitionChip.dataset.state = state;
-      recognitionChip.textContent = state === 'error' ? `Titelerkennung: ${r.error}`
-        : track && state === 'listening' ? `Erkannt über ${track.provider}` : recognitionText[state] ?? '';
+      recognitionChip.dataset.state = state === 'idle' ? 'paused' : state;
+      recognitionChip.textContent =
+        state === 'error' ? `Titelerkennung: ${r.error}`
+        : state === 'identifying' ? 'Erkenne Titel …'
+        : state === 'idle' ? idleText[source] ?? 'Erkennung pausiert'
+        : track ? `Erkannt über ${track.provider}` : 'Erkennung hört mit';
     }
 
     if (s && s.station !== label.subtitle) {
@@ -106,7 +139,7 @@ import('./turntable/index.js')
   .then(({ createTurntable }) => {
     turntable = createTurntable(stage, { stationName: 'VINYL', onToggle: () => player.toggle() });
     if (label.subtitle || label.image) turntable.setLabel(label);
-    turntable.setPlaying(player.playing);
+    syncTurntable();
     stage.dataset.ready = 'true';
     $('#closeup').addEventListener('click', () => turntable.toggleCloseup());
     stage.addEventListener('keydown', e => {

@@ -18,7 +18,11 @@ Turntable → USB audio interface → DarkIce → Icecast2 → VINYL (Flask) →
 - **Status** for Icecast, DarkIce, listeners, bitrate, CPU temperature, memory
   and uptime.
 - **Track recognition** (optional): identifies the record that is playing via
-  audio fingerprinting and puts its cover on the 3D record label.
+  AudD, ACRCloud or AcoustID, with automatic fallback, and puts the cover on
+  the 3D record label.
+- **Knows when a side ends** by listening for the run-out groove, and when the
+  turntable pauses; the 3D deck mirrors the real one.
+- **Settings page** with admin password for API keys and calibration.
 - Works offline on your LAN: no CDNs, no external fonts.
 
 The interface is in German.
@@ -51,33 +55,62 @@ All settings are environment variables (see [`.env.example`](.env.example)):
 | `VINYL_STATION` | `VINYL Radio` | Fallback station name (Icecast's `server_name` wins) |
 | `VINYL_HOST` / `VINYL_PORT` | `0.0.0.0` / `8080` | Listen address |
 | `VINYL_DEMO_AUDIO` | – | Path to an MP3 that is looped as a fake live stream, for development without a Pi |
-| `VINYL_SILENCE_DB` | `-48` | Level that counts as the gap between songs; set a few dB above your noise floor |
-| `VINYL_RECOGNITION` | auto | `audd`, `acrcloud`, `demo` or `off`; picked automatically when a key is set |
+| `VINYL_SILENCE_DB` | `-48` | Silence threshold; also adjustable in the settings page |
+| `VINYL_SETTINGS_FILE` | `data/settings.json` | Where the settings page stores its values |
+| `VINYL_RECOGNITION` | – | `demo` for a fake recogniser during development |
 
-## Track recognition
+API keys can also be given as `VINYL_AUDD_TOKEN`, `VINYL_ACRCLOUD_HOST`,
+`VINYL_ACRCLOUD_KEY`, `VINYL_ACRCLOUD_SECRET` and `VINYL_ACOUSTID_KEY`; the
+settings page is the easier way.
 
-VINYL can tell you what is on the platter. A background thread decodes the
-stream with `ffmpeg`, watches for the short silences between songs and, about
-12 seconds into each new song, sends a snippet to a fingerprinting service.
-When the service reports the song length, the next lookup is scheduled for the
-end of the song, so a whole LP side needs only a few requests. Cover art comes
-from the provider or from MusicBrainz / the Cover Art Archive.
+## Settings page
 
-1. Install ffmpeg: `sudo apt install ffmpeg`
-2. Get an API key from one provider and set it:
+Open the gear icon in the dashboard (`/settings`). On first visit you set an
+admin password; after that the page asks for it. There you can
 
-| Provider | Variables | Notes |
+- enter API keys for the recognition services, switch them on and off and set
+  the order in which they are asked,
+- calibrate the silence threshold against a live level meter,
+- enable a chime and system notifications for the end of a side (per device),
+- set the station name.
+
+Settings are stored in `data/settings.json` (mode 600) and apply immediately.
+Saved keys are never sent back to the browser, only a masked hint. Environment
+variables still work as defaults. Forgot the password?
+`.venv/bin/python settings.py reset-password` on the Pi.
+
+## Pauses, side end and track recognition
+
+A background thread decodes the stream with `ffmpeg` (`sudo apt install ffmpeg`)
+and follows what the turntable is doing. This happens locally on the Pi:
+
+- **Music / pause:** silence between songs is ignored; after 10 s of silence
+  the turntable counts as paused and the 3D arm returns.
+- **End of side:** in the locked run-out groove the stylus clicks once per
+  revolution (every 1.8 s at 33⅓, 1.33 s at 45 rpm). VINYL listens for that
+  rhythm, shows a banner, optionally chimes, and the 3D arm rides the run-out.
+- **Track recognition:** only while music plays, shortly after a new song
+  starts, a snippet goes to the first ready service. No match, no quota or a
+  bad key moves on to the next service; failing services pause themselves
+  (10 minutes, or 6 hours for key/quota errors). If the service reports the
+  song length, the next lookup waits for the end of the song.
+
+| Service | What you need | Notes |
 |---|---|---|
-| [AudD](https://audd.io) | `VINYL_AUDD_TOKEN` | Simplest setup; matches from anywhere in a song |
-| [ACRCloud](https://www.acrcloud.com) | `VINYL_ACRCLOUD_HOST`, `VINYL_ACRCLOUD_KEY`, `VINYL_ACRCLOUD_SECRET` | Create an "Audio & Video Recognition" project |
+| [AudD](https://audd.io) | API token | 300 free requests, then paid. Matches from anywhere in a song |
+| [ACRCloud](https://www.acrcloud.com) | host, access key, secret | Free trial. Create an "Audio & Video Recognition" project |
+| [AcoustID](https://acoustid.org) | application key, plus `sudo apt install libchromaprint-tools` | Free and open, **experimental** here: it is built for whole files and only compares songs of similar length, so VINYL tries several typical lengths |
 
-Both have free tiers; check their current pricing and terms.
-`VINYL_RECOGNITION=demo` returns a fixed fake track for UI work.
+Shazam has no public API. Cover art comes from the service or from
+MusicBrainz / the Cover Art Archive. `VINYL_RECOGNITION=demo` returns a fixed
+fake track for UI work.
 
-**Privacy:** without a configured provider, no audio leaves your network. With
-one, only short snippets are sent, and only while music is playing. Rare
-pressings, bootlegs and records played at the wrong speed may not be
-recognised; the dashboard then simply keeps the default label.
+**Privacy:** nothing leaves your network unless a service is configured, and
+then only short snippets while music is playing. Rare pressings, bootlegs and
+records played at the wrong speed may not be recognised.
+
+**System notifications** need HTTPS; over plain `http://` in the home network
+browsers block them. The banner and the chime work everywhere.
 
 ## Development
 
@@ -91,8 +124,10 @@ There is no build step. The frontend is plain ES modules:
 
 ```
 app.py                          Flask app: status API, stream proxy, cover endpoint
-recognition.py                  stream listener, gap detection, providers
-static/js/main.js               wires the page together
+recognition.py                  stream listener: pauses, run-out, recognition services
+settings.py                     settings file and admin password
+static/js/main.js               wires the dashboard together
+static/js/settings.js           settings page
 static/js/dashboard/            player, VU meters, status polling
 static/js/turntable/            the 3D deck
   ├─ index.js                   scene setup and the turntable's mechanics

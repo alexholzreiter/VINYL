@@ -21,10 +21,20 @@
     <div class="masthead-right">
       <div id="on-air" class="on-air" data-live="unknown" role="status"><i aria-hidden="true"></i><span>Verbinde …</span></div>
       <time id="clock" class="clock"></time>
+      <a class="ghost-button icon-link" href="{{ url_for('settings_page') }}" aria-label="Einstellungen" title="Einstellungen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </a>
     </div>
   </header>
 
   <main class="page">
+    <section id="side-end" class="side-end" role="alert" hidden>
+      <div>
+        <strong>Seite zu Ende</strong>
+        <p id="side-end-text"></p>
+      </div>
+      <button id="side-end-close" class="ghost-button" type="button">OK</button>
+    </section>
     <section class="hero">
       <div id="stage" class="stage" tabindex="0" role="application"
            aria-label="3D-Plattenspieler. Ziehen oder Pfeiltasten zum Drehen, Leertaste zum Abspielen.">

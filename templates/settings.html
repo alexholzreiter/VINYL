@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0b0d">
+  <title>Einstellungen · VINYL</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body class="settings-body">
+  <header class="masthead">
+    <div class="brand">
+      <a class="wordmark" href="{{ url_for('home') }}">VINYL</a>
+      <span class="tagline">Einstellungen</span>
+    </div>
+    <div class="masthead-right">
+      <a class="ghost-button" href="{{ url_for('home') }}">← Zum Plattenspieler</a>
+    </div>
+  </header>
+
+  <main class="page settings">
+    <p id="message" class="message" role="status" hidden></p>
+
+    <!-- shown until the admin is logged in -->
+    <section id="auth" class="card narrow" hidden>
+      <h2 class="eyebrow" id="auth-title">Anmelden</h2>
+      <p id="auth-hint" class="muted"></p>
+      <form id="auth-form" class="form">
+        <label class="field">
+          <span>Admin-Passwort</span>
+          <input id="auth-password" type="password" autocomplete="current-password" required minlength="6">
+        </label>
+        <label class="field" id="auth-repeat-row" hidden>
+          <span>Passwort wiederholen</span>
+          <input id="auth-repeat" type="password" autocomplete="new-password" minlength="6">
+        </label>
+        <button class="primary-button" type="submit" id="auth-submit">Anmelden</button>
+      </form>
+    </section>
+
+    <form id="settings" class="settings-grid" hidden>
+      <section class="card span-2">
+        <h2 class="eyebrow">Titelerkennung <span class="muted">Reihenfolge = Abfragereihenfolge</span></h2>
+        <p class="muted lead">
+          Erkannt wird nur, während Musik läuft – kurz nach jedem neuen Song. Findet ein Dienst nichts,
+          hat kein Kontingent mehr oder meldet einen Fehler, fragt VINYL automatisch den nächsten.
+        </p>
+        <ol id="providers" class="providers"></ol>
+      </section>
+
+      <section class="card">
+        <h2 class="eyebrow">Pausen &amp; Seitenende</h2>
+        <p class="muted lead">
+          Unterhalb dieser Schwelle gilt der Stream als still: kurze Stille trennt Songs,
+          ab 10 Sekunden gilt der Plattenspieler als pausiert. Leg den Tonarm hoch und setz
+          die Schwelle ein paar dB über das Rauschen.
+        </p>
+        <div class="level" aria-hidden="true">
+          <div class="level-bar"><i id="level-fill"></i><b id="level-mark"></b></div>
+          <div class="level-scale"><span>−70</span><span>−50</span><span>−30</span><span>−20 dBFS</span></div>
+        </div>
+        <p class="level-readout">
+          Jetzt: <strong id="level-now">—</strong> · Zustand: <strong id="source-now">—</strong>
+        </p>
+        <label class="field">
+          <span>Schwelle: <strong id="silence-value"></strong></span>
+          <input id="silence_db" name="silence_db" type="range" min="-70" max="-25" step="0.5">
+        </label>
+        <button id="calibrate" class="ghost-button" type="button">Auf aktuelles Rauschen + 6 dB setzen</button>
+      </section>
+
+      <section class="card">
+        <h2 class="eyebrow">Benachrichtigungen <span class="muted">gilt für dieses Gerät</span></h2>
+        <label class="switch-row">
+          <input type="checkbox" id="notify-sound">
+          <span><strong>Ton bei Seitenende</strong><br><span class="muted">Ein kurzer Gong, wenn die Platte ausgelaufen ist.</span></span>
+        </label>
+        <label class="switch-row">
+          <input type="checkbox" id="notify-system">
+          <span><strong>Systembenachrichtigung</strong><br><span class="muted" id="notify-system-hint">Meldung am Handy oder Rechner, auch wenn der Tab im Hintergrund ist.</span></span>
+        </label>
+        <p class="muted small">Ein Hinweis im Dashboard erscheint immer.</p>
+      </section>
+
+      <section class="card">
+        <h2 class="eyebrow">Allgemein</h2>
+        <label class="field">
+          <span>Stationsname</span>
+          <input id="station" name="station" type="text" maxlength="60" placeholder="aus Icecast übernehmen">
+        </label>
+      </section>
+
+      <section class="card">
+        <h2 class="eyebrow">Zugang</h2>
+        <div class="form">
+          <label class="field"><span>Aktuelles Passwort</span><input id="pw-current" type="password" autocomplete="current-password"></label>
+          <label class="field"><span>Neues Passwort</span><input id="pw-new" type="password" autocomplete="new-password" minlength="6"></label>
+          <div class="row">
+            <button id="pw-change" class="ghost-button" type="button">Passwort ändern</button>
+            <button id="logout" class="ghost-button" type="button">Abmelden</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="savebar" id="savebar" hidden>
+        <span>Ungespeicherte Änderungen</span>
+        <button class="ghost-button" type="button" id="discard">Verwerfen</button>
+        <button class="primary-button" type="submit">Speichern</button>
+      </div>
+    </form>
+  </main>
+
+  <template id="provider-template">
+    <li class="provider">
+      <div class="provider-head">
+        <label class="toggle"><input type="checkbox" class="enabled"><span class="visually-hidden">aktiv</span></label>
+        <div class="provider-name"><strong></strong> <span class="badge"></span><br><span class="provider-state muted"></span></div>
+        <div class="order">
+          <button type="button" class="ghost-button up" aria-label="Nach oben">↑</button>
+          <button type="button" class="ghost-button down" aria-label="Nach unten">↓</button>
+        </div>
+      </div>
+      <div class="provider-fields"></div>
+      <p class="provider-help muted small"></p>
+    </li>
+  </template>
+
+  <script type="module" src="{{ url_for('static', filename='js/settings.js') }}"></script>
+</body>
+</html>
