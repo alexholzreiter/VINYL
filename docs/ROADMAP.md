@@ -33,3 +33,26 @@
 - [ ] Production deployment: systemd unit, threaded WSGI server
 - [ ] Short video / GIF of the camera tour for the README
 - [ ] Performance check on low-end phones (shadow map size, pixel ratio)
+
+## Idea: a shared song memory
+
+Every VINYL learns the songs on its owner's records. If installations could share
+what they learned, everyone would recognise more records for free.
+
+- Opt-in upload of learned songs (fingerprints only, never audio) to a shared service
+- Public API to identify a snippet against the shared library; VINYL asks it after its
+  local memory and before the paid services
+- Open questions before building:
+  - **Metadata rights:** titles and albums come from AudD/ACRCloud, whose terms may not
+    allow redistribution; key songs by MusicBrainz recording IDs (CC0) instead
+  - **Trust:** wrong or malicious uploads; accept a song only after several installations
+    agree, keep a reputation per installation, allow reports
+  - **Format versioning:** fingerprints depend on the parameters in `memory.py`;
+    the API needs a format version, and changes need re-learning or conversion
+  - **Scale and cost:** SQLite is fine locally; a shared index needs a real server
+    (Postgres or a dedicated inverted index), hosting, rate limits and API keys
+  - **Privacy:** uploads reveal what someone listens to; anonymous installation IDs,
+    no timestamps of plays
+  - **Overlap with AcoustID:** an open database exists, but it needs whole songs from
+    the start; our landmark prints match snippets from the middle. Check whether
+    contributing there (or alongside) makes more sense than a new service
