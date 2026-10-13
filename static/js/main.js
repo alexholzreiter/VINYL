@@ -203,17 +203,24 @@ function showMemory(memory, track, newSong) {
   const state = Date.now() < learnedUntil ? 'learned'
     : local ? 'local'
     : current && memory?.state === 'learning' ? 'learning'
+    : current && memory?.state === 'partial' ? 'partial'
     : current && memory?.state === 'known' ? 'known'
     : null;
   memoryBadge.hidden = !state;
   coverWrap.classList.toggle('is-local', local);
   if (!state) return;
   memoryBadge.dataset.state = state;
+  const percent = share => `${Math.round((share ?? 0) * 100)} %`;
   memoryText.textContent = {
-    learned: `Gelernt: „${learned?.title}“ – beim nächsten Mal erkennt VINYL den Song selbst`,
-    local: 'Aus dem eigenen Gedächtnis',
+    learned: learned?.extended
+      ? `Ergänzt: „${learned.title}“ – jetzt ${percent(learned.share)} gelernt`
+      : (learned?.share ?? 1) < 0.85 ? `Teilweise gelernt: „${learned?.title}“ (${percent(learned.share)}) – den Rest beim nächsten Mal`
+      : `Gelernt: „${learned?.title}“ – beim nächsten Mal erkennt VINYL den Song selbst`,
+    local: memory?.state === 'partial' ? `Aus dem eigenen Gedächtnis – lernt den Rest (${percent(memory.share)} bekannt)`
+      : 'Aus dem eigenen Gedächtnis',
     learning: 'Lernt diesen Song …',
-    known: 'Im Gedächtnis – nächstes Mal kostenlos',
+    partial: `Teilweise gelernt (${percent(memory?.share)}) – lernt den Rest`,
+    known: 'Gelernt – diesmal noch online erkannt',
   }[state];
   memoryBadge.title = `${memory?.songs ?? 0} Songs im Gedächtnis`;
 }

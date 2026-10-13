@@ -41,9 +41,12 @@ CREATE INDEX IF NOT EXISTS fingerprints_hash ON fingerprints(hash);
 CREATE TABLE IF NOT EXISTS remembered (
     track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
     length REAL,
-    learned_at REAL NOT NULL
+    learned_at REAL NOT NULL,
+    covered REAL
 );
 """
+COMPLETE = 0.85          # share of a song that counts as learned completely
+MIN_GAIN = 15            # seconds of new material worth extending a song for
 
 
 # ── fingerprinting ───────────────────────────────────────────────────────────
@@ -121,22 +124,60 @@ class SongMemory:
         self.min_matches = min_matches
         with self.lock, self.db:
             self.db.executescript(SCHEMA)
+            columns = {r[1] for r in self.db.execute('PRAGMA table_info(remembered)')}
+            if 'covered' not in columns:          # added later: how much of the song is known
+                self.db.execute('ALTER TABLE remembered ADD COLUMN covered REAL')
+            for (track_id,) in self.db.execute('SELECT track_id FROM remembered WHERE covered IS NULL').fetchall():
+                self._update_covered(track_id)
+
+    def _seconds(self, track_id: int) -> set[int]:
+        return {r[0] for r in self.db.execute(
+            'SELECT DISTINCT CAST(t / ? AS INTEGER) FROM fingerprints WHERE track_id = ?', (FPS, track_id))}
+
+    def _update_covered(self, track_id: int) -> float:
+        covered = float(len(self._seconds(track_id)))
+        self.db.execute('UPDATE remembered SET covered = ? WHERE track_id = ?', (covered, track_id))
+        return covered
+
+    def coverage(self, track_id: int) -> float | None:
+        """Share of the song the memory knows (0…1), None if it doesn't know the song."""
+        with self.lock:
+            row = self.db.execute('SELECT covered, length FROM remembered WHERE track_id = ?', (track_id,)).fetchone()
+        if not row:
+            return None
+        covered, length = row
+        return min(1.0, (covered or 0) / length) if length else 1.0
 
     def knows(self, track_id: int) -> bool:
         with self.lock:
             return bool(self.db.execute('SELECT 1 FROM remembered WHERE track_id = ?', (track_id,)).fetchone())
 
-    def learn(self, track_id: int, prints: list[tuple[int, int]], length: float | None) -> bool:
-        """Store a song's fingerprints (t = frames from the start of the song)."""
+    def learn(self, track_id: int, prints: list[tuple[int, int]], length: float | None) -> str | None:
+        """Store a song's fingerprints (t = frames from the start of the song).
+        'learned' for a new song, 'extended' when a partly known song got more material
+        (e.g. heard from the start this time), else None."""
         prints = [(h, t) for h, t in prints if t >= 0]
-        if len(prints) < 200 or self.knows(track_id):
-            return False
+        if len(prints) < 200:
+            return None
+        new_seconds = {int(t / FPS) for _, t in prints}
         with self.lock, self.db:
+            row = self.db.execute('SELECT length FROM remembered WHERE track_id = ?', (track_id,)).fetchone()
+            if row:
+                if len(new_seconds - self._seconds(track_id)) < MIN_GAIN:
+                    return None
+                # the new recording replaces the stretch it covers; the rest of the old one stays
+                lo, hi = min(t for _, t in prints), max(t for _, t in prints)
+                self.db.execute('DELETE FROM fingerprints WHERE track_id = ? AND t BETWEEN ? AND ?', (track_id, lo, hi))
             self.db.executemany('INSERT INTO fingerprints (hash, track_id, t) VALUES (?, ?, ?)',
                                 [(h, track_id, t) for h, t in prints])
-            self.db.execute('INSERT OR REPLACE INTO remembered (track_id, length, learned_at) VALUES (?, ?, ?)',
-                            (track_id, length, time.time()))
-        return True
+            if row:
+                self.db.execute('UPDATE remembered SET length = COALESCE(length, ?), learned_at = ? WHERE track_id = ?',
+                                (length, time.time(), track_id))
+            else:
+                self.db.execute('INSERT INTO remembered (track_id, length, learned_at) VALUES (?, ?, ?)',
+                                (track_id, length, time.time()))
+            self._update_covered(track_id)
+        return 'extended' if row else 'learned'
 
     def match(self, prints: list[tuple[int, int]], query_seconds: float | None = None) -> tuple[int, float, int] | None:
         """(track_id, seconds into the song at the end of the query, score) or None.

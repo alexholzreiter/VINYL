@@ -894,24 +894,29 @@ class TurntableListener:
             }
 
     def _memory_info(self) -> dict | None:
-        """What the song memory is doing with the current song: known | learning | idle."""
+        """What the song memory does with the current song:
+        known (learned completely) | partial (learning the rest) | learning | idle."""
         if not self.memory:
             return None
+        from memory import COMPLETE
         track = self.track
-        known = False
+        share = None              # how much of the song the memory knows
         if track:
             key = f'{track.artist}\u0000{track.title}'
             if self._known_cache and self._known_cache[0] == key:
-                known = self._known_cache[1]
+                share = self._known_cache[1]
             else:
                 track_id = self.memory.history.track_id(track)
-                known = bool(track_id and self.memory.knows(track_id))
-                self._known_cache = (key, known)
-        learning = bool(track and not known and self.source == 'music' and self.is_current()
-                        and self._song_origin is not None
-                        and track.provider not in ('AcoustID', 'Demo', 'Gedächtnis'))
-        return {'state': 'known' if known or (track and track.provider == 'Gedächtnis') else
-                'learning' if learning else 'idle',
+                share = self.memory.coverage(track_id) if track_id else None
+                self._known_cache = (key, share)
+        complete = share is not None and share >= COMPLETE
+        listening = bool(track and self.source == 'music' and self.is_current() and self._song_origin is not None
+                         and track.provider not in ('AcoustID', 'Demo'))
+        state = ('known' if complete else
+                 'partial' if share is not None and listening else
+                 'learning' if listening and track.provider != 'Gedächtnis' else
+                 'known' if share is not None else 'idle')
+        return {'state': state, 'share': None if share is None else round(share, 2),
                 'songs': self.memory.song_count(), 'last_learned': self.last_learned}
 
     def cover_image(self) -> tuple[bytes, str] | None:
@@ -1133,8 +1138,9 @@ class TurntableListener:
         if not (self.memory and track and prints and origin is not None):
             return
         # only songs that are known for sure: no guesses from the experimental AcoustID,
-        # track-list songs only if their length matched, nothing the memory itself named
-        if track.provider in ('AcoustID', 'Gedächtnis', 'Demo') or (track.provider == 'Titelliste' and not validated):
+        # track-list songs only if their length matched. A song the memory named itself
+        # (exact position included) may fill in the parts it didn't know yet.
+        if track.provider in ('AcoustID', 'Demo') or (track.provider == 'Titelliste' and not validated):
             return
         if self.track_heard_at is None or self._segment_start is None or self.track_heard_at < self._segment_start - 1:
             return      # the recognised song isn't the one that just ended
@@ -1142,9 +1148,13 @@ class TurntableListener:
         if track_id is None:
             return
         length = track.duration or (now - origin)
-        if self.memory.learn(track_id, prints, length):
-            log.info('Memory learned %s – %s (%d prints)', track.artist, track.title, len(prints))
-            self.last_learned = {'title': track.title, 'artist': track.artist, 'at': time.time()}
+        result = self.memory.learn(track_id, prints, length)
+        if result:
+            share = self.memory.coverage(track_id) or 0
+            log.info('Memory %s %s – %s (%d prints, %.0f %% of the song)', result, track.artist, track.title,
+                     len(prints), 100 * share)
+            self.last_learned = {'title': track.title, 'artist': track.artist, 'at': time.time(),
+                                 'extended': result == 'extended', 'share': round(share, 2)}
             self._known_cache = None
 
     def _follow(self, track: 'Track', start: float):

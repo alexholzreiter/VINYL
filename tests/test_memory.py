@@ -188,3 +188,38 @@ def test_snapshot_shows_a_song_being_learned(tmp_path):
 def test_snapshot_without_memory_has_no_memory_info():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
     assert listener.snapshot()['recognition']['memory'] is None
+
+
+def test_a_partly_heard_song_is_completed_later(memory):
+    history, m = memory
+    full = song(3, 90)
+    history.record(rec.Track('Ganz Wien', 'Falco', album='Falco 60'))
+    track_id = history.track_id(rec.Track('Ganz Wien', 'Falco', album='Falco 60'))
+    # first heard from 60 s on only (VINYL started in the middle of the song)
+    tail = [(h, t + int(60 * mem.FPS)) for h, t in mem.hashes(full[60 * mem.RATE:])]
+    assert m.learn(track_id, tail, length=90) == 'learned'
+    assert m.coverage(track_id) == pytest.approx(30 / 90, abs=0.05)
+    # the beginning is unknown, so a snippet from there isn't recognised …
+    assert m.match(mem.hashes(play_again(full)[5 * mem.RATE:20 * mem.RATE])) is None
+    # … until the whole song was heard
+    assert m.learn(track_id, mem.hashes(full), length=90) == 'extended'
+    assert m.coverage(track_id) > 0.95
+    found = m.match(mem.hashes(play_again(full)[5 * mem.RATE:20 * mem.RATE]), query_seconds=15)
+    assert found and found[0] == track_id and found[1] == pytest.approx(20, abs=1)
+    assert m.learn(track_id, mem.hashes(full), length=90) is None      # nothing new
+    assert m.stats()['songs'] == 1
+
+
+def test_snapshot_shows_a_partly_known_song(tmp_path):
+    import time
+    history = History(tmp_path)
+    memory = mem.SongMemory(history)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', memory=memory, on_track=history.record)
+    listener.source = 'music'
+    listener.track = rec.Track('Ganz Wien', 'Falco', album='Falco 60', provider='ACRCloud')
+    history.record(listener.track)
+    track_id = history.track_id(listener.track)
+    memory.learn(track_id, [(h, t + int(60 * mem.FPS)) for h, t in mem.hashes(song(3, 30))], length=240)
+    listener.track_heard_at = listener._song_origin = time.monotonic()
+    info = listener.snapshot()['recognition']['memory']
+    assert info['state'] == 'partial' and info['share'] == pytest.approx(0.12, abs=0.02)

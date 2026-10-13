@@ -224,7 +224,7 @@ body:has(.stage.pseudo-fullscreen) { overflow: hidden; }
   background: color-mix(in srgb, var(--memory) 10%, transparent);
   animation: cover-in .5s ease;
 }
-.memory[data-state="learning"] .brain { animation: think 1.8s ease-in-out infinite; }
+.memory[data-state="learning"] .brain, .memory[data-state="partial"] .brain { animation: think 1.8s ease-in-out infinite; }
 .memory[data-state="learned"], .memory[data-state="local"] { --memory: var(--ok); }
 .memory[data-state="local"] .brain { filter: drop-shadow(0 0 4px var(--ok)); }
 .memory[data-state="known"] { --memory: #9d988f; }
