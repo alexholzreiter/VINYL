@@ -1,6 +1,7 @@
 """VINYL: local Icecast dashboard and audio proxy for a streaming turntable."""
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -19,6 +20,10 @@ STATION = os.environ.get('VINYL_STATION', 'VINYL Radio')
 SERVICES = ('icecast2', 'darkice')
 # Development aid: loop a local MP3 as if it were the live stream (no Pi needed).
 DEMO_AUDIO = os.environ.get('VINYL_DEMO_AUDIO')
+
+# show recognition results and cover lookups in `journalctl -u vinyl`
+logging.basicConfig(level=logging.INFO, format='%(name)s: %(message)s')
+logging.getLogger('werkzeug').setLevel(logging.WARNING)   # no line per status poll
 
 store = SettingsStore(default_path())
 

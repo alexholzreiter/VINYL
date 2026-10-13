@@ -424,3 +424,77 @@ def test_listener_survives_errors_and_reports_them():
 def test_listener_without_providers_reports_off():
     listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
     assert listener.snapshot()['recognition']['state'] == 'off'
+
+
+# ── cover art ────────────────────────────────────────────────────────────────
+
+def http_stub(routes):
+    """Fake requests.Session: routes maps a URL prefix to a JSON payload or (bytes, content type)."""
+    def get(url, **kwargs):
+        for prefix, payload in routes.items():
+            if url.startswith(prefix):
+                if isinstance(payload, Exception):
+                    raise payload
+                if isinstance(payload, tuple):
+                    return mock.Mock(content=payload[0], headers={'Content-Type': payload[1]}, raise_for_status=lambda: None)
+                return mock.Mock(json=lambda p=payload: p, raise_for_status=lambda: None)
+        raise rec.requests.ConnectionError(url)
+    return mock.Mock(get=get)
+
+
+def test_cover_prefers_the_provider_url():
+    http = http_stub({'https://img/': (b'jpeg', 'image/jpeg')})
+    t = rec.Track('So What', 'Miles Davis', cover_url='https://img/a.jpg')
+    assert rec.find_cover(t, http) == (b'jpeg', 'image/jpeg')
+
+
+def test_cover_falls_back_to_deezer_then_itunes():
+    t = rec.Track('Train Of Consequences', 'Megadeth')
+    http = http_stub({
+        'https://api.deezer.com/search': {'data': []},
+        'https://itunes.apple.com/search': {'results': [{'artworkUrl100': 'https://is1/x/100x100bb.jpg'}]},
+        'https://is1/x/600x600bb.jpg': (b'itunes', 'image/jpeg'),
+    })
+    assert rec.find_cover(t, http) == (b'itunes', 'image/jpeg')
+    http = http_stub({
+        'https://api.deezer.com/search': {'data': [
+            {'artist': {'name': 'Some Cover Band'}, 'album': {'cover_xl': 'https://cdn/wrong.jpg'}},
+            {'artist': {'name': 'Megadeth'}, 'album': {'cover_xl': 'https://cdn/dz.jpg'}}]},
+        'https://cdn/dz.jpg': (b'deezer', 'image/jpeg'),
+    })
+    assert rec.find_cover(t, http) == (b'deezer', 'image/jpeg')
+
+
+def test_cover_skips_broken_sources_and_non_images():
+    t = rec.Track('Song', 'Artist', album='Album', cover_url='https://bad/x')
+    http = http_stub({
+        'https://bad/': (b'<html>', 'text/html'),
+        'https://api.deezer.com/search': rec.requests.Timeout(),
+        'https://itunes.apple.com/search': {'results': []},
+        'https://musicbrainz.org/': {'release-groups': [{'id': 'rg1', 'score': 100}]},
+        'https://coverartarchive.org/release-group/rg1/': (b'caa', 'image/png'),
+    })
+    assert rec.find_cover(t, http) == (b'caa', 'image/png')
+    assert rec.find_cover(t, http_stub({})) is None
+
+
+def test_audd_uses_deezer_cover_when_apple_and_spotify_are_missing():
+    t = rec.AuddProvider.parse({'status': 'success', 'result': {
+        'artist': 'Megadeth', 'title': 'Train Of Consequences',
+        'deezer': {'duration': 212, 'album': {'cover_xl': 'https://cdn/dz.jpg'}}}})
+    assert t.cover_url == 'https://cdn/dz.jpg' and t.duration == 212
+
+
+def test_acrcloud_takes_deezer_album_for_the_cover():
+    payload = {'status': {'code': 0}, 'metadata': {'music': [{
+        'title': 'T', 'artists': [{'name': 'A'}],
+        'external_metadata': {'deezer': {'album': {'id': 302127}}}}]}}
+    assert rec.AcrCloudProvider.parse(payload).cover_url == 'https://api.deezer.com/album/302127/image?size=xl'
+
+
+def test_fpcalc_fingerprint_survives_its_end_of_file_warning(tmp_path):
+    script = tmp_path / 'fpcalc'
+    script.write_text('#!/bin/sh\necho \'{"duration": 30.0, "fingerprint": "AQAA"}\'\n'
+                      'echo "ERROR: Error decoding audio frame (End of file)" >&2\nexit 3\n')
+    script.chmod(0o755)
+    assert rec.AcoustidProvider('key', fpcalc=str(script)).fingerprint(b'wav') == 'AQAA'

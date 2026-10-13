@@ -229,7 +229,7 @@ class AuddProvider(Provider):
     def identify(self, wav: bytes) -> Track | None:
         try:
             r = self.http.post(self.url, timeout=20,
-                               data={'api_token': self.token, 'return': 'apple_music,spotify'},
+                               data={'api_token': self.token, 'return': 'apple_music,spotify,deezer'},
                                files={'file': ('snippet.wav', wav, 'audio/wav')})
             r.raise_for_status()
         except requests.HTTPError as err:
@@ -248,16 +248,21 @@ class AuddProvider(Provider):
             return None
         apple = result.get('apple_music') or {}
         spotify = result.get('spotify') or {}
+        deezer = result.get('deezer') or {}
         duration = None
         if apple.get('durationInMillis'):
             duration = apple['durationInMillis'] / 1000
         elif spotify.get('duration_ms'):
             duration = spotify['duration_ms'] / 1000
+        elif deezer.get('duration'):
+            duration = float(deezer['duration'])
         cover = None
         if apple.get('artwork', {}).get('url'):
             cover = apple['artwork']['url'].replace('{w}', '600').replace('{h}', '600')
         elif spotify.get('album', {}).get('images'):
             cover = spotify['album']['images'][0]['url']
+        elif deezer.get('album', {}).get('cover_xl'):
+            cover = deezer['album']['cover_xl']
         return Track(
             title=result.get('title', ''), artist=result.get('artist', ''),
             album=result.get('album') or None,
@@ -305,6 +310,7 @@ class AcrCloudProvider(Provider):
         music = (payload.get('metadata', {}).get('music') or [None])[0]
         if not music:
             return None
+        deezer_album = (music.get('external_metadata', {}).get('deezer') or {}).get('album', {}).get('id')
         return Track(
             title=music.get('title', ''),
             artist=', '.join(a['name'] for a in music.get('artists', []) if a.get('name')),
@@ -312,6 +318,7 @@ class AcrCloudProvider(Provider):
             year=(music.get('release_date') or '')[:4] or None,
             duration=(music.get('duration_ms') or 0) / 1000 or None,
             offset=(music.get('play_offset_ms') or 0) / 1000 or None,
+            cover_url=f'https://api.deezer.com/album/{deezer_album}/image?size=xl' if deezer_album else None,
             provider='ACRCloud',
         )
 
@@ -343,9 +350,12 @@ class AcoustidProvider(Provider):
             f.flush()
             out = subprocess.run([self.fpcalc, '-json', '-length', str(self.snippet_seconds), f.name],
                                  capture_output=True, text=True, timeout=30)
-        if out.returncode != 0:
-            raise ProviderError('fpcalc konnte den Ausschnitt nicht lesen')
-        return json.loads(out.stdout)['fingerprint']
+        # fpcalc exits non-zero on a harmless "end of file" decode warning while still
+        # printing a valid fingerprint, so trust the output rather than the exit code
+        try:
+            return json.loads(out.stdout)['fingerprint']
+        except (ValueError, KeyError):
+            raise ProviderError(f'fpcalc konnte den Ausschnitt nicht lesen: {out.stderr.strip()[:120]}')
 
     def identify(self, wav: bytes) -> Track | None:
         fingerprint = self.fingerprint(wav)
@@ -477,30 +487,73 @@ class ProviderChain:
 
 # ── cover art ────────────────────────────────────────────────────────────────
 
+def _same_artist(a: str, b: str) -> bool:
+    a, b = a.casefold(), b.casefold()
+    return bool(a and b) and (a in b or b in a)
+
+
+def _deezer_cover(track: Track, http: requests.Session) -> str | None:
+    # Deezer's advanced syntax (artist:"…") returns nothing, so search plainly and check the artist
+    r = http.get('https://api.deezer.com/search', timeout=8,
+                 params={'q': f'{track.artist} {track.title}', 'limit': 5})
+    r.raise_for_status()
+    for hit in r.json().get('data') or []:
+        if _same_artist(hit.get('artist', {}).get('name', ''), track.artist):
+            return hit.get('album', {}).get('cover_xl')
+    return None
+
+
+def _itunes_cover(track: Track, http: requests.Session) -> str | None:
+    r = http.get('https://itunes.apple.com/search', timeout=8, params={
+        'term': f'{track.artist} {track.title}', 'media': 'music', 'entity': 'song', 'limit': 1})
+    r.raise_for_status()
+    hits = r.json().get('results') or []
+    art = hits[0].get('artworkUrl100') if hits else None
+    return art.replace('100x100bb', '600x600bb') if art else None
+
+
+def _musicbrainz_cover(track: Track, http: requests.Session) -> str | None:
+    if not track.album:
+        return None
+    r = http.get('https://musicbrainz.org/ws/2/release-group/', timeout=8, headers={'User-Agent': USER_AGENT},
+                 params={'fmt': 'json', 'limit': 1,
+                         'query': f'releasegroup:"{track.album}" AND artist:"{track.artist}"'})
+    r.raise_for_status()
+    groups = r.json().get('release-groups', [])
+    if groups and groups[0].get('score', 0) >= 85:
+        return f'https://coverartarchive.org/release-group/{groups[0]["id"]}/front-500'
+    return None
+
+
+COVER_SOURCES = (_deezer_cover, _itunes_cover, _musicbrainz_cover)
+
+
 def find_cover(track: Track, http: requests.Session) -> tuple[bytes, str] | None:
-    """Cover from the provider, else MusicBrainz + Cover Art Archive."""
-    urls = [track.cover_url] if track.cover_url else []
-    if not urls and track.album:
-        try:
-            r = http.get('https://musicbrainz.org/ws/2/release-group/', timeout=8,
-                         headers={'User-Agent': USER_AGENT},
-                         params={'fmt': 'json', 'limit': 1,
-                                 'query': f'releasegroup:"{track.album}" AND artist:"{track.artist}"'})
-            r.raise_for_status()
-            groups = r.json().get('release-groups', [])
-            if groups and groups[0].get('score', 0) >= 85:
-                urls.append(f'https://coverartarchive.org/release-group/{groups[0]["id"]}/front-500')
-        except (requests.RequestException, ValueError) as err:
-            log.info('MusicBrainz lookup failed: %s', err)
-    for url in urls:
+    """Cover from the recognition service, else Deezer, iTunes, MusicBrainz – first one that works."""
+    def candidates():
+        if track.cover_url:
+            yield 'provider', track.cover_url
+        for source in COVER_SOURCES:
+            try:
+                url = source(track, http)
+            except (requests.RequestException, ValueError, KeyError, IndexError) as err:
+                log.info('Cover lookup via %s failed: %s', source.__name__, err)
+                continue
+            if url:
+                yield source.__name__, url
+
+    for source, url in candidates():
         try:
             r = http.get(url, timeout=10, headers={'User-Agent': USER_AGENT})
             r.raise_for_status()
-            ctype = r.headers.get('Content-Type', 'image/jpeg').split(';')[0]
-            if ctype.startswith('image/') and len(r.content) < 5_000_000:
-                return r.content, ctype
         except requests.RequestException as err:
-            log.info('Cover download failed: %s', err)
+            log.info('Cover download from %s failed: %s', source, err)
+            continue
+        ctype = r.headers.get('Content-Type', 'image/jpeg').split(';')[0]
+        if ctype.startswith('image/') and 0 < len(r.content) < 5_000_000:
+            log.info('Cover for %s – %s from %s', track.artist, track.title, source)
+            return r.content, ctype
+    log.info('No cover found for %s – %s', track.artist, track.title)
     return None
 
 
