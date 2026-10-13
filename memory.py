@@ -179,6 +179,10 @@ class SongMemory:
                 (track_id,)).fetchone()
         return dict(row) if row else None
 
+    def song_count(self) -> int:
+        with self.lock:
+            return self.db.execute('SELECT COUNT(*) FROM remembered').fetchone()[0]
+
     def stats(self) -> dict:
         with self.lock:
             songs = self.db.execute('SELECT COUNT(*) FROM remembered').fetchone()[0]

@@ -151,9 +151,15 @@ class History:
                 'GROUP BY a.id ORDER BY a.last_played DESC LIMIT ?', (limit,)).fetchall()
             tracks = self.db.execute(
                 'SELECT id, album_id, title, plays, last_played FROM tracks ORDER BY plays DESC, last_played DESC').fetchall()
+        with self.lock:
+            try:
+                remembered = {r[0] for r in self.db.execute('SELECT track_id FROM remembered')}
+            except sqlite3.OperationalError:
+                remembered = set()      # song memory not enabled
         by_album: dict[int, list[dict]] = {}
         for t in tracks:
-            by_album.setdefault(t['album_id'], []).append({'id': t['id'], 'title': t['title'], 'plays': t['plays']})
+            by_album.setdefault(t['album_id'], []).append(
+                {'id': t['id'], 'title': t['title'], 'plays': t['plays'], 'remembered': t['id'] in remembered})
         result = []
         for a in albums:
             songs = by_album.get(a['id'], [])
@@ -164,6 +170,7 @@ class History:
                 'favorite': songs[0] if songs else None,
                 'tracks': songs,
                 'track_count': len(songs),
+                'remembered': sum(1 for song in songs if song['remembered']),
             })
         return result
 

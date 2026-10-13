@@ -55,6 +55,8 @@ let lastFrame = performance.now();
 // ── status & now playing ─────────────────────────────────────────────────────
 const badge = $('#on-air');
 const recognitionChip = $('#recognition');
+const memoryBadge = $('#memory'), memoryText = $('#memory-text');
+let lastLearned = null, learnedUntil = 0;
 const coverWrap = $('#np-cover-wrap'), coverImg = $('#np-cover');
 const label = { subtitle: null, image: null };
 let coverUrl = null;
@@ -172,8 +174,10 @@ startStatusPolling({
         : state === 'identifying' ? 'Erkenne Titel …'
         : state === 'idle' ? idleText[flipped ? 'paused' : source] ?? 'Erkennung pausiert'
         : newSong ? 'Neuer Titel – noch nicht erkannt'
-        : track?.current ? `Erkannt über ${track.provider}` : 'Erkennung hört mit';
+        : track?.current ? (track.provider === 'Gedächtnis' ? 'Erkannt ohne Online-Dienst – kostenlos' : `Erkannt über ${track.provider}`)
+        : 'Erkennung hört mit';
     }
+    showMemory(r?.memory, track, newSong);
 
     if (s && s.station !== label.subtitle) {
       label.subtitle = s.station;
@@ -181,6 +185,38 @@ startStatusPolling({
     }
   },
 });
+
+// ── song memory: learning a song, or recognising it from VINYL's own memory ──
+function showMemory(memory, track, newSong) {
+  const learned = memory?.last_learned;
+  if (learned && learned.at !== lastLearned) {
+    // only fresh news: not the song learned before this page was opened
+    if (lastLearned !== null || Date.now() / 1000 - learned.at < 60) {
+      learnedUntil = Date.now() + 12000;
+      collection.refresh();
+    }
+    lastLearned = learned.at;
+  }
+  lastLearned ??= 0;
+  const current = Boolean(track?.current && !newSong);
+  const local = current && track.provider === 'Gedächtnis';
+  const state = Date.now() < learnedUntil ? 'learned'
+    : local ? 'local'
+    : current && memory?.state === 'learning' ? 'learning'
+    : current && memory?.state === 'known' ? 'known'
+    : null;
+  memoryBadge.hidden = !state;
+  coverWrap.classList.toggle('is-local', local);
+  if (!state) return;
+  memoryBadge.dataset.state = state;
+  memoryText.textContent = {
+    learned: `Gelernt: „${learned?.title}“ – beim nächsten Mal erkennt VINYL den Song selbst`,
+    local: 'Aus dem eigenen Gedächtnis',
+    learning: 'Lernt diesen Song …',
+    known: 'Im Gedächtnis – nächstes Mal kostenlos',
+  }[state];
+  memoryBadge.title = `${memory?.songs ?? 0} Songs im Gedächtnis`;
+}
 
 // ── fullscreen: only the stage, title included ──────────────────────────────
 const fullscreenButton = $('#fullscreen');

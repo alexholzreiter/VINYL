@@ -140,6 +140,11 @@ def test_memory_learns_a_recognised_song_and_names_it_next_time(tmp_path, monkey
         t = run(listener, silence, t)            # gap: Song A is over
         t = run(listener, b, t)
     assert memory.stats()['songs'] == 1
+    info = listener.snapshot()['recognition']['memory']
+    assert info['songs'] == 1 and info['last_learned']['title'] == 'Song A'
+    album = history.albums()[0]
+    assert album['remembered'] == 1
+    assert [t['remembered'] for t in album['tracks'] if t['title'] == 'Song A'] == [True]
 
     # the record is played again: the memory names the song, the paid service isn't asked
     again = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[rec.MemoryProvider(memory), paid],
@@ -151,6 +156,7 @@ def test_memory_learns_a_recognised_song_and_names_it_next_time(tmp_path, monkey
     assert again.track.title == 'Song A' and again.track.provider == 'Gedächtnis'
     assert again.track.offset == pytest.approx(34, abs=1.0)
     assert paid.calls == 1
+    assert again.snapshot()['recognition']['memory']['state'] == 'known'
 
 
 def test_guesses_are_not_learned(tmp_path):
@@ -163,3 +169,22 @@ def test_guesses_are_not_learned(tmp_path):
     listener.recorder.prints = [(h, t) for h, t in mem.hashes(song(1, 30))]
     listener._learn(30.0, validated=False)
     assert memory.stats()['songs'] == 0
+
+
+def test_snapshot_shows_a_song_being_learned(tmp_path):
+    import time
+    history = History(tmp_path)
+    memory = mem.SongMemory(history)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', memory=memory, on_track=history.record)
+    listener.source = 'music'
+    listener.track = rec.Track('New', 'Someone', album='X', provider='AudD')
+    history.record(listener.track)
+    listener.track_heard_at = listener._song_origin = time.monotonic()
+    assert listener.snapshot()['recognition']['memory']['state'] == 'learning'
+    listener.track.provider = 'AcoustID'           # a guess is never learned
+    assert listener.snapshot()['recognition']['memory']['state'] == 'idle'
+
+
+def test_snapshot_without_memory_has_no_memory_info():
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg')
+    assert listener.snapshot()['recognition']['memory'] is None

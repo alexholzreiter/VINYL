@@ -679,6 +679,8 @@ class TurntableListener:
         else:
             self.recorder = None
         self._song_origin: float | None = None      # monotonic time the current song began
+        self.last_learned: dict | None = None
+        self._known_cache: tuple[str, bool] | None = None
         self._segment_start: float | None = None
         # Following the record's track list (tracklist.py): after one recognised song the
         # rest of the side is known, so the paid services are only asked again when
@@ -801,11 +803,33 @@ class TurntableListener:
                 state = 'listening'
             else:
                 state = 'idle'        # paused, side end, offline: nothing is sent
+            memory_info = self._memory_info()
             return {
                 'source': self.source, 'rpm': self.rpm, 'level': level,
                 'recognition': {'state': state, 'track': track, 'error': self.error,
-                                'providers': self.chain.status()},
+                                'providers': self.chain.status(), 'memory': memory_info},
             }
+
+    def _memory_info(self) -> dict | None:
+        """What the song memory is doing with the current song: known | learning | idle."""
+        if not self.memory:
+            return None
+        track = self.track
+        known = False
+        if track:
+            key = f'{track.artist}\u0000{track.title}'
+            if self._known_cache and self._known_cache[0] == key:
+                known = self._known_cache[1]
+            else:
+                track_id = self.memory.history.track_id(track)
+                known = bool(track_id and self.memory.knows(track_id))
+                self._known_cache = (key, known)
+        learning = bool(track and not known and self.source == 'music' and self.is_current()
+                        and self._song_origin is not None
+                        and track.provider not in ('AcoustID', 'Demo', 'Gedächtnis'))
+        return {'state': 'known' if known or (track and track.provider == 'Gedächtnis') else
+                'learning' if learning else 'idle',
+                'songs': self.memory.song_count(), 'last_learned': self.last_learned}
 
     def cover_image(self) -> tuple[bytes, str] | None:
         with self.lock:
@@ -1037,6 +1061,8 @@ class TurntableListener:
         length = track.duration or (now - origin)
         if self.memory.learn(track_id, prints, length):
             log.info('Memory learned %s – %s (%d prints)', track.artist, track.title, len(prints))
+            self.last_learned = {'title': track.title, 'artist': track.artist, 'at': time.time()}
+            self._known_cache = None
 
     def _follow(self, track: 'Track', start: float):
         """A service recognised `track`, which began at `start`: sync or load the track list."""

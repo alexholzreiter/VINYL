@@ -18,6 +18,13 @@ const el = (tag, className, text) => {
   return node;
 };
 
+const BRAIN = '<svg class="brain" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 4.2a3 3 0 0 0-5 2.3 3.1 3.1 0 0 0-1.4 5.2 3.1 3.1 0 0 0 1.6 4.9 3 3 0 0 0 4.8 2.9zM14.4 4.2a3 3 0 0 1 5 2.3 3.1 3.1 0 0 1 1.4 5.2 3.1 3.1 0 0 1-1.6 4.9 3 3 0 0 1-4.8 2.9zM9.6 9.2H7.8M14.4 9.2h1.8M9.6 14H7M14.4 14H17"/></svg>';
+const brain = className => {
+  const node = el('span', className);
+  node.innerHTML = BRAIN;     // a fixed icon, no data
+  return node;
+};
+
 /** A record sleeve for albums without cover art: vinyl grooves and the initials. */
 function placeholder(album) {
   const sleeve = el('div', 'cf-placeholder');
@@ -67,6 +74,14 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     if (album.id === current) stats.prepend(el('span', 'cf-live', 'läuft gerade'));
     details.append(stats);
 
+    if (album.remembered) {
+      const mem = el('p', 'cf-memory');
+      mem.append(brain('cf-brain'), album.remembered === album.track_count
+        ? (album.track_count === 1 ? ' Song im Gedächtnis' : ` Alle ${album.track_count} Songs im Gedächtnis`)
+        : ` ${album.remembered} von ${album.track_count} Songs im Gedächtnis`);
+      details.append(mem);
+    }
+
     if (album.favorite?.plays > 1) {   // a favourite needs at least a second play
       const fav = el('p', 'cf-favorite');
       fav.append(el('span', 'cf-heart', '♥'), ' Lieblingslied: ', el('strong', null, album.favorite.title), ` · ${times(album.favorite.plays)}`);
@@ -77,7 +92,13 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     const max = Math.max(...album.tracks.map(t => t.plays));
     if (editing !== album.id) album.tracks.slice(0, 5).forEach(t => {
       const li = el('li');
-      li.append(el('span', 'cf-track-title', t.title), el('span', 'cf-track-plays', times(t.plays)));
+      const title = el('span', 'cf-track-title', t.title);
+      if (t.remembered) {
+        const icon = brain('cf-brain');
+        icon.title = 'Im Gedächtnis';
+        title.prepend(icon);
+      }
+      li.append(title, el('span', 'cf-track-plays', times(t.plays)));
       const bar = el('i');
       bar.style.width = `${(t.plays / max) * 100}%`;
       li.append(bar);
@@ -191,6 +212,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
         item.append(placeholder(album));
       }
       if (album.id === current) item.classList.add('is-playing');
+      if (album.remembered) item.append(brain('cf-item-brain'));
       item.addEventListener('click', () => go(i));
       track.append(item);
       return item;
