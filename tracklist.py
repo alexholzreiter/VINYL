@@ -114,6 +114,9 @@ def fetch_plan(artist: str, title: str, album: str, http: requests.Session, user
         return None
     if plan.locate(title) is None or not plan.tracks:
         return None
+    if len(plan.tracks) < 4:
+        log.info('%s – %s is a single (%d songs): not following it', plan.artist, plan.album, len(plan.tracks))
+        return None
     log.info('Following the track list of %s – %s (%d songs, sides %s)', plan.artist, plan.album,
              len(plan.tracks), ''.join(dict.fromkeys(t.side for t in plan.tracks)))
     return plan

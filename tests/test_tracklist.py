@@ -141,3 +141,27 @@ def test_end_of_side_and_pause_require_a_service_again():
     with mock.patch.object(rec.threading, 'Thread'):
         feed(listener, pcm_frames(60), t)        # turntable paused / record turned over
     assert listener.source == 'paused' and not listener.plan_confirmed
+
+
+def test_a_single_is_not_followed(monkeypatch):
+    import tracklist
+    monkeypatch.setattr(tracklist.time, 'sleep', lambda s: None)
+    single = {'id': 'single', 'title': 'The Sound of Musik', 'artist-credit': [{'name': 'Falco'}],
+              'media': [{'position': 1, 'format': '7" Vinyl', 'tracks': [
+                  {'number': 'A', 'title': 'The Sound of Musik', 'length': 230000},
+                  {'number': 'B', 'title': "The Sound of Musik (Rock'n'Soul edit)", 'length': 275000}]}]}
+    search = {'recordings': [{'score': 100, 'releases': [{'id': 'single', 'title': 'The Sound of Musik',
+                                                          'status': 'Official', 'media': [{'format': '7" Vinyl'}]}]}]}
+
+    class Http:
+        def get(self, url, **kw):
+            data = search if url.endswith('/recording') else single
+            return mock.Mock(json=lambda: data, raise_for_status=lambda: None)
+
+    assert tracklist.fetch_plan('Falco', 'The Sound of Musik', 'The Sound of Musik', Http(), 'test') is None
+    assert tracklist.fetch_plan('Megadeth', "Skin o' My Teeth", 'Countdown to Extinction',
+                                type('H', (), {'get': lambda self, url, **kw: mock.Mock(
+                                    json=lambda: {'recordings': [{'score': 100, 'releases': [
+                                        {'id': 'rel-1', 'title': 'Countdown to Extinction', 'media': []}]}]}
+                                    if url.endswith('/recording') else RELEASE,
+                                    raise_for_status=lambda: None)})(), 'test') is not None

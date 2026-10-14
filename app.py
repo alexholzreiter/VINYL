@@ -57,6 +57,13 @@ def song_memory():
 memory = song_memory()
 
 
+def filed_album(track) -> str | None:
+    """The record the owner filed this song on (it may differ from the album a service names)."""
+    album_id = collection.album_id(track)
+    name = collection.album_name(album_id) if album_id else None
+    return name[0] if name else track.album
+
+
 def cover_from_collection(track):
     album_id = collection.album_id(track)
     return collection.cover(album_id) if album_id else None
@@ -71,7 +78,7 @@ listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(D
                              state_dir=default_path().parent, auto_return=bool(store.get('auto_return')),
                              side_end_seconds=float(store.get('side_end_seconds')),
                              on_track=collection.record,
-                             plan_fetcher=lambda t: fetch_plan(t.artist, t.title, t.album, requests.Session(), USER_AGENT),
+                             plan_fetcher=lambda t: fetch_plan(t.artist, t.title, filed_album(t), requests.Session(), USER_AGENT),
                              memory=memory, cover_lookup=cover_from_collection, on_retract=collection.unrecord)
 _listener_started = False
 
