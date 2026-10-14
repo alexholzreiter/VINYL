@@ -220,7 +220,8 @@ function showMemory(memory, track, newSong) {
       : 'Aus dem eigenen Gedächtnis',
     learning: 'Lernt diesen Song …',
     partial: `Teilweise gelernt (${percent(memory?.share)}) – lernt den Rest`,
-    known: 'Gelernt – diesmal noch online erkannt',
+    known: track?.provider === 'Titelliste' ? 'Gelernt – kam diesmal über die Titelliste, auch kostenlos'
+      : 'Gelernt – diesmal noch online erkannt',
   }[state];
   memoryBadge.title = `${memory?.songs ?? 0} Songs im Gedächtnis`;
 }
