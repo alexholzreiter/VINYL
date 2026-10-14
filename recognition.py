@@ -36,6 +36,7 @@ import requests
 log = logging.getLogger('vinyl.recognition')
 
 SAMPLE_RATE = 16000
+PLAN_CHECK_SECONDS = 14      # into a song predicted by the track list, the memory checks it
 FRAME_SECONDS = 0.1
 FRAME_SAMPLES = int(SAMPLE_RATE * FRAME_SECONDS)
 BUFFER_SECONDS = 30
@@ -742,7 +743,8 @@ class TurntableListener:
                  threshold_db: float = -48.0, providers: list[Provider] | None = None,
                  on_request=None, scheduler: Scheduler | None = None, state_dir: str | os.PathLike | None = None,
                  auto_return: bool = False, min_side_seconds: float = 240, on_track=None,
-                 side_end_seconds: float = 120, plan_fetcher=None, memory=None, cover_lookup=None):
+                 side_end_seconds: float = 120, plan_fetcher=None, memory=None, cover_lookup=None,
+                 on_retract=None):
         self.stream_url = source
         # The song memory (memory.py) learns every song that is known for sure and
         # recognises it by itself the next time; cover_lookup finds covers in the collection.
@@ -766,7 +768,10 @@ class TurntableListener:
         self.plan_start: float | None = None
         self.plan_confirmed = False
         self._plan_tried: set[str] = set()
+        self._plan_checked = True     # the song memory has checked the track list's current song
+        self._plan_distrusted: set[str] = set()   # releases whose order turned out not to match the record
         self.on_track = on_track     # called with (track, cover) for every newly recognised song
+        self.on_retract = on_retract  # called with a track that was counted by mistake
         # Turntables with auto-return lift the arm at the end of a side, so there is no
         # run-out click; a long enough stretch of music followed by a pause means "side over".
         self.auto_return = auto_return
@@ -1057,6 +1062,15 @@ class TurntableListener:
             if length and now > self.plan_start + length + 4:
                 self._plan_advance(self.plan_start + length, now, validated=False)
 
+        # The track list may be of another pressing: let the (free) memory check its guess.
+        if (self._plan_active() and not self._plan_checked and not self.identifying and not self.detector.silent
+                and now - self.plan_start >= PLAN_CHECK_SECONDS):
+            self._plan_checked = True
+            if self._memory_provider():
+                self.identifying = True
+                threading.Thread(target=self._check_plan, args=(b''.join(self.buffer), now - self.plan_start, now),
+                                 daemon=True).start()
+
         # Never ask a service during a pause or between songs, nor while the track list knows the song.
         if (self.source == 'music' and not self.detector.silent and not self.identifying
                 and not self._plan_active()
@@ -1104,6 +1118,7 @@ class TurntableListener:
                       duration=entry.length, offset=0.0, provider='Titelliste')
         with self.lock:
             self.plan_index, self.plan_start = nxt, start
+            self._plan_checked = False
             self._song_origin = start
             self.track = track
             self.track_heard_at = start
@@ -1118,6 +1133,56 @@ class TurntableListener:
                 self.on_track(track, cover)
             except Exception as err:
                 log.warning('Could not add the song to the collection: %s', err)
+
+    def _memory_provider(self) -> 'MemoryProvider | None':
+        return next((p for p in self.chain.providers if isinstance(p, MemoryProvider)), None)
+
+    def _check_plan(self, pcm: bytes, elapsed: float, heard_at: float):
+        """Does the memory hear the song the track list expects? Another known song:
+        take that one (and resync the list). Nothing, though it knows the expected song
+        well: the list is out of step, ask a service."""
+        try:
+            snippet = pcm[-int(min(elapsed - 1, 12) * SAMPLE_RATE) * 2:]      # only the new song
+            found = self._memory_provider().identify(wav_bytes(snippet))
+        except Exception as err:
+            log.warning('Memory check of the track list failed: %s', err)
+            found = None
+        expected = self.track
+        if not expected or expected.provider != 'Titelliste':
+            self._set(identifying=False)
+            return
+        if found and same_song(found, expected):
+            log.info('Memory confirms the track list: %s', expected.title)
+            self._set(identifying=False)
+            return
+        if found:
+            log.info('Track list out of step: memory hears %s, not %s – no longer following it',
+                     found.title, expected.title)
+            with self.lock:
+                self.plan_confirmed = False
+                self._plan_distrusted.add(self.plan.release_id)
+            self._retract(expected)
+            self._apply(found, elapsed, heard_at)
+            return
+        from memory import COMPLETE
+        track_id = self.memory.history.track_id(expected)
+        share = self.memory.coverage(track_id) if track_id else None
+        if share is not None and share >= COMPLETE:
+            log.info('Memory knows %s but does not hear it: asking a service, no longer following the list',
+                     expected.title)
+            with self.lock:
+                self.plan_confirmed = False
+                self._plan_distrusted.add(self.plan.release_id)
+            self._retract(expected)
+            self.scheduler.track_started(time.monotonic() - elapsed, self.chain.snippet_seconds)
+        self._set(identifying=False)
+
+    def _retract(self, track: 'Track'):
+        if self.on_retract:
+            try:
+                self.on_retract(track)
+            except Exception as err:
+                log.warning('Could not correct the collection: %s', err)
 
     # ── song memory: learning ─────────────────────────────────────────────────
     def _song_boundary(self, now: float, start: float | None, validated: bool = False):
@@ -1159,13 +1224,18 @@ class TurntableListener:
 
     def _follow(self, track: 'Track', start: float):
         """A service recognised `track`, which began at `start`: sync or load the track list."""
-        if not self.plan_fetcher or not track.album:
+        if not track.album:
             return
+        if self.plan and self.plan.release_id in self._plan_distrusted:
+            return            # another pressing: recognise each song (memory first, it's free)
         if self.plan and norm_title(self.plan.album) == norm_title(track.album):
             index = self.plan.locate(track.title)
             if index is not None:
                 self.plan_index, self.plan_start, self.plan_confirmed = index, start, True
+                self._plan_checked = True
                 return
+        if not self.plan_fetcher:
+            return
         key = f'{track.artist}\u0000{track.album}'.casefold()
         if key in self._plan_tried:
             return
@@ -1220,7 +1290,12 @@ class TurntableListener:
         self.scheduler.result(time.monotonic(), track)
         if track is None:
             self._set(error=None, identifying=False)
-        elif self.track and same_song(track, self.track):
+        else:
+            self._apply(track, elapsed, heard_at)
+
+    def _apply(self, track: 'Track', elapsed: float | None, heard_at: float):
+        """A recognised song: confirm the current one, or switch to it."""
+        if self.track and same_song(track, self.track):
             # same song confirmed: keep track and cover, refresh the timing
             with self.lock:
                 self.track.duration, self.track.offset = track.duration, track.offset

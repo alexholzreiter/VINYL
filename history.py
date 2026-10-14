@@ -310,6 +310,30 @@ class History:
         except sqlite3.OperationalError:
             pass   # memory not enabled: no tables
 
+    def unrecord(self, track) -> bool:
+        """Take back the last counted play of `track` (it was counted by mistake); a song
+        with no plays left is removed, a record with no songs left too."""
+        track_id = self.track_id(track)
+        if track_id is None:
+            return False
+        with self.lock, self.db:
+            last = self.db.execute('SELECT rowid FROM plays WHERE track_id = ? ORDER BY played_at DESC LIMIT 1',
+                                   (track_id,)).fetchone()
+            if last:
+                self.db.execute('DELETE FROM plays WHERE rowid = ?', (last[0],))
+            self.db.execute('UPDATE tracks SET plays = MAX(plays - 1, 0) WHERE id = ?', (track_id,))
+            plays = self.db.execute('SELECT plays FROM tracks WHERE id = ?', (track_id,)).fetchone()['plays']
+        if plays == 0:
+            remembered = False
+            try:
+                with self.lock:
+                    remembered = bool(self.db.execute('SELECT 1 FROM remembered WHERE track_id = ?', (track_id,)).fetchone())
+            except sqlite3.OperationalError:
+                pass
+            if not remembered:          # never throw away what the memory learned
+                self.remove_track(track_id)
+        return True
+
     def remove_track(self, track_id: int) -> bool:
         """Delete one song with its plays (and what the song memory learned of it);
         a record left without songs goes too."""

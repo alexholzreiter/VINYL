@@ -72,7 +72,7 @@ listener = TurntableListener(DEMO_AUDIO or ICECAST_URL + MOUNT, loop_file=bool(D
                              side_end_seconds=float(store.get('side_end_seconds')),
                              on_track=collection.record,
                              plan_fetcher=lambda t: fetch_plan(t.artist, t.title, t.album, requests.Session(), USER_AGENT),
-                             memory=memory, cover_lookup=cover_from_collection)
+                             memory=memory, cover_lookup=cover_from_collection, on_retract=collection.unrecord)
 _listener_started = False
 
 

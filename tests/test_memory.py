@@ -223,3 +223,62 @@ def test_snapshot_shows_a_partly_known_song(tmp_path):
     listener.track_heard_at = listener._song_origin = time.monotonic()
     info = listener.snapshot()['recognition']['memory']
     assert info['state'] == 'partial' and info['share'] == pytest.approx(0.12, abs=0.02)
+
+
+def _pcm_bytes(x):
+    return (np.clip(x, -1, 1) * 32767).astype('<i2').tobytes()
+
+
+@pytest.fixture
+def following(tmp_path, monkeypatch):
+    """A listener following the track list of 'Falco 60', with two songs in its memory."""
+    import time
+    from tracklist import AlbumPlan, PlanTrack
+    monkeypatch.setattr(rec, 'find_cover', lambda track, http: None)
+    history = History(tmp_path)
+    memory = mem.SongMemory(history)
+    songs = {'Jeanny': song(1, 60), 'Maschine brennt': song(2, 60)}
+    for title, pcm in songs.items():
+        history.record(rec.Track(title, 'Falco', album='Falco 60'))
+        memory.learn(history.track_id(rec.Track(title, 'Falco', album='Falco 60')), mem.hashes(pcm), length=60)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[rec.MemoryProvider(memory)], memory=memory,
+                                     on_track=history.record, on_retract=history.unrecord)
+    plan = AlbumPlan('id', 'Falco 60', 'Falco', '2017', [PlanTrack('Der Kommissar', 60, 'A'),
+                                                        PlanTrack('Maschine brennt', 60, 'A'),
+                                                        PlanTrack('Jeanny', 60, 'A')])
+    now = time.monotonic()
+    listener.source = 'music'
+    listener.plan, listener.plan_index, listener.plan_start, listener.plan_confirmed = plan, 0, now - 80, True
+    listener.track = rec.Track('Der Kommissar', 'Falco', album='Falco 60', provider='Gedächtnis')
+    listener._plan_advance(now - 14, now)          # the list says: Maschine brennt
+    assert listener.track.title == 'Maschine brennt'
+    return listener, history, songs, now
+
+
+def plays(history, title):
+    return next((t['plays'] for a in history.albums() for t in a['tracks'] if t['title'] == title), 0)
+
+
+def test_memory_corrects_a_track_list_of_another_pressing(following):
+    listener, history, songs, now = following
+    assert plays(history, 'Maschine brennt') == 2      # played before (when learned), now counted again
+    listener._check_plan(_pcm_bytes(play_again(songs['Jeanny'])[:14 * mem.RATE]), elapsed=14, heard_at=now)
+    assert listener.track.title == 'Jeanny' and listener.track.provider == 'Gedächtnis'
+    assert not listener.plan_confirmed     # another pressing: every song is recognised from now on
+    assert plays(history, 'Maschine brennt') == 1 and plays(history, 'Jeanny') == 2
+    assert not listener.identifying
+
+
+def test_memory_confirms_the_track_list(following):
+    listener, history, songs, now = following
+    listener._check_plan(_pcm_bytes(play_again(songs['Maschine brennt'])[:14 * mem.RATE]), elapsed=14, heard_at=now)
+    assert listener.track.title == 'Maschine brennt' and listener.plan_confirmed
+    assert plays(history, 'Maschine brennt') == 2
+
+
+def test_an_unheard_expected_song_sends_the_listener_back_to_the_services(following):
+    listener, history, songs, now = following
+    listener._check_plan(_pcm_bytes(play_again(song(9, 20))[:14 * mem.RATE]), elapsed=14, heard_at=now)
+    assert not listener.plan_confirmed              # the next request goes to a service
+    assert plays(history, 'Maschine brennt') == 1
+    assert history.track_id(rec.Track('Maschine brennt', 'Falco', album='Falco 60'))   # learned songs stay
