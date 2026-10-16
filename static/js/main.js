@@ -4,7 +4,7 @@ import { startStatusPolling } from './dashboard/status.js';
 import { announceSideEnd } from './dashboard/notify.js';
 import { createCollection } from './dashboard/collection.js';
 import { createMemoryPanel } from './dashboard/memory.js';
-import { ask } from './dashboard/dialogs.js';
+import { ask, tell } from './dashboard/dialogs.js';
 import { t, locale } from './i18n.js';
 
 const $ = sel => document.querySelector(sel);
@@ -186,12 +186,28 @@ startStatusPolling({
         : t('Recognition is listening');
     }
     showMemory(r?.memory, track, newSong);
+    // "Wrong song?" for the song that is playing now
+    rejectButton.hidden = !(track?.current && !newSong && playing && track.provider !== 'Demo');
+    rejectButton.dataset.recognizedAt = track?.recognized_at ?? '';
+    rejectButton.dataset.title = track ? `${track.title} – ${track.artist}` : '';
 
     if (s && s.station !== label.subtitle) {
       label.subtitle = s.station;
       turntable?.setLabel(label);
     }
   },
+});
+
+// ── "Wrong song?": forget the recognition, don't learn it, ask again ──────
+const rejectButton = $('#reject-song');
+rejectButton.addEventListener('click', async () => {
+  const at = Number(rejectButton.dataset.recognizedAt);
+  if (!await ask(t('Wrong song?'), t('VINYL forgets “{song}”, does not learn it and recognises the song again – without the service that got it wrong.', { song: rejectButton.dataset.title }),
+                 { ok: t('Recognise again') })) return;
+  const r = await fetch('api/recognition/reject', { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Vinyl': '1' }, body: JSON.stringify({ recognized_at: at }) });
+  rejectButton.hidden = true;
+  if (!r.ok && r.status !== 409) tell(t('That did not work'), t('The Pi answered with error {status}.', { status: r.status }));
 });
 
 // ── song memory: learning a song, or recognising it from VINYL's own memory ──

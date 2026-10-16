@@ -356,3 +356,86 @@ def test_files_of_the_first_export_format_still_import(tmp_path):
            'songs': [{'title': 'Old', 'artist': 'A', 'album': 'B', 'length': 30,
                       'prints': base64.b64encode(zlib.compress(prints.tobytes())).decode()}]}
     assert m.import_(old)['learned'] == 1
+
+
+def learner(tmp_path, duration):
+    """A listener that heard a 30 s song from gap to gap, named by a paid service."""
+    history = History(tmp_path)
+    memory = mem.SongMemory(history)
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', memory=memory, on_track=history.record)
+    listener.track = rec.Track('Song', 'Artist', album='X', provider='AudD', duration=duration)
+    history.record(listener.track)
+    listener.track_heard_at = listener._segment_start = listener._song_origin = 0.0
+    listener._last_loud = 30.0
+    listener.recorder.prints = [(h, t) for h, t in mem.hashes(song(1, 30))]
+    return listener, memory
+
+
+def test_a_service_answer_is_learned_when_the_length_matches(tmp_path):
+    listener, memory = learner(tmp_path, duration=31)
+    listener._learn(32.0, validated=False)
+    assert memory.stats()['songs'] == 1
+
+
+def test_an_unconfirmed_answer_is_not_learned(tmp_path):
+    # the service says 3 minutes, the song ran 30 s: maybe the wrong song – wait for a confirmation
+    listener, memory = learner(tmp_path, duration=180)
+    listener._learn(32.0, validated=False)
+    assert memory.stats()['songs'] == 0
+
+
+def test_a_second_recognition_confirms_the_answer(tmp_path):
+    listener, memory = learner(tmp_path, duration=180)
+    listener._confirmations = 1
+    listener._learn(32.0, validated=False)
+    assert memory.stats()['songs'] == 1
+
+
+def test_a_song_much_longer_than_the_service_said_is_never_learned(tmp_path):
+    listener, memory = learner(tmp_path, duration=8)        # 30 s heard, the service said 8 s
+    listener._confirmations = 3
+    listener._learn(32.0, validated=False)
+    assert memory.stats()['songs'] == 0
+
+
+def test_wrong_song_is_forgotten_and_recognised_again_without_that_service(tmp_path, monkeypatch):
+    from unittest import mock
+    monkeypatch.setattr(rec, 'find_cover', lambda track, http: None)
+    history = History(tmp_path)
+    asked = []
+
+    class Service(rec.Provider):
+        def __init__(self, name, title):
+            self.name, self.label, self.title = name, name, title
+        def identify(self, wav):
+            asked.append(self.label)
+            return rec.Track(self.title, 'Artist', album='X', provider=self.label)
+
+    listener = rec.TurntableListener('x', ffmpeg='ffmpeg', providers=[Service('AudD', 'Wrong'), Service('ACRCloud', 'Right')],
+                                     on_track=history.record, on_retract=history.unrecord)
+    listener.source = 'music'
+    listener.buffer.append(b'\0\0' * 16000)
+    listener._identify(b''.join(listener.buffer), elapsed=10)
+    assert listener.track.title == 'Wrong'
+    wrong_at = listener.track.recognized_at
+    assert not listener.reject(recognized_at=wrong_at + 5)        # a newer song: nothing happens
+    with mock.patch.object(rec.threading, 'Thread') as thread:
+        assert listener.reject(recognized_at=wrong_at)
+        target, args = thread.call_args.kwargs['target'], thread.call_args.kwargs['args']
+    assert listener.track is None and not [a for a in history.albums() for t in a['tracks'] if t['title'] == 'Wrong']
+    target(*args)                                                  # the new recognition
+    assert listener.track.title == 'Right' and asked == ['AudD', 'ACRCloud']
+
+
+def test_reject_endpoint(monkeypatch):
+    import app as vinyl
+    monkeypatch.setattr(vinyl, '_listener_started', True)
+    calls = []
+    monkeypatch.setattr(vinyl.listener, 'reject', lambda at=None: calls.append(at) or at == 5.0)
+    client = vinyl.app.test_client()
+    assert client.post('/api/recognition/reject', json={'recognized_at': 5.0}).status_code == 403   # not from VINYL
+    h = {'X-Vinyl': '1'}
+    assert client.post('/api/recognition/reject', json={'recognized_at': 5.0}, headers=h).status_code == 204
+    assert client.post('/api/recognition/reject', json={'recognized_at': 6.0}, headers=h).status_code == 409
+    assert client.post('/api/recognition/reject', json={'recognized_at': 'x'}, headers=h).status_code == 400
+    assert calls == [5.0, 6.0]

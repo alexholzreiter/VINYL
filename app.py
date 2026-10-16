@@ -341,6 +341,18 @@ def choose_cover(album_id: int):
     return '', 204
 
 
+@app.post('/api/recognition/reject')
+def reject_song():
+    """'Wrong song': forget the current recognition and ask again. Open to everyone in the
+    home network (the TV app too), but only from VINYL's own pages and apps."""
+    if not same_origin():
+        abort(403)
+    recognized_at = (request.get_json(silent=True) or {}).get('recognized_at')
+    if recognized_at is not None and not isinstance(recognized_at, (int, float)):
+        abort(400)
+    return ('', 204) if listener.reject(recognized_at) else abort(409)
+
+
 # ── song memory ──────────────────────────────────────────────────────────────
 
 def need_memory():
