@@ -21,9 +21,17 @@
     <div class="masthead-right">
       <div id="on-air" class="on-air" data-live="unknown" role="status"><i aria-hidden="true"></i><span>Verbinde …</span></div>
       <time id="clock" class="clock"></time>
+      <span class="masthead-buttons">
+      <button id="open-help" class="ghost-button icon-link" type="button" aria-label="Hilfe und erste Schritte" title="Hilfe">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/></svg>
+      </button>
+      <button id="open-memory" class="ghost-button icon-link" type="button" aria-label="Gedächtnis: gelernte Songs" title="Gedächtnis">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 4.2a3 3 0 0 0-5 2.3 3.1 3.1 0 0 0-1.4 5.2 3.1 3.1 0 0 0 1.6 4.9 3 3 0 0 0 4.8 2.9zM14.4 4.2a3 3 0 0 1 5 2.3 3.1 3.1 0 0 1 1.4 5.2 3.1 3.1 0 0 1-1.6 4.9 3 3 0 0 1-4.8 2.9zM9.6 9.2H7.8M14.4 9.2h1.8M9.6 14H7M14.4 14H17"/></svg>
+      </button>
       <a id="open-settings" class="ghost-button icon-link" href="{{ url_for('settings_page') }}" aria-label="Einstellungen" title="Einstellungen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </a>
+      </span>
     </div>
   </header>
 
@@ -148,6 +156,91 @@
     </div>
     <div class="settings">
       {% include "_settings_panel.html" %}
+    </div>
+  </dialog>
+
+  <!-- The song memory: every learned song, how much of it is known; export and import. -->
+  <dialog id="memory-dialog" class="settings-dialog memory-dialog" aria-labelledby="memory-dialog-title">
+    <div class="dialog-head">
+      <h2 id="memory-dialog-title">Gedächtnis</h2>
+      <button class="ghost-button" type="button" data-close>Schließen</button>
+    </div>
+    <div class="memory-body">
+      <p class="muted lead">
+        Songs, die VINYL sicher erkannt hat, lernt es selbst. Beim nächsten Mal erkennt es sie ohne Online-Dienst,
+        kostenlos und offline. Ist ein Song nur zum Teil bekannt, lernt VINYL den Rest beim nächsten Abspielen.
+      </p>
+      <div class="memory-toolbar">
+        <p id="memory-summary" class="memory-summary"></p>
+        <div class="row">
+          <button id="memory-export" class="ghost-button" type="button">Exportieren</button>
+          <button id="memory-import" class="ghost-button" type="button">Importieren</button>
+          <input id="memory-file" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <p id="memory-message" class="message" role="status" hidden></p>
+      <p id="memory-empty" class="muted memory-empty" hidden>Noch nichts gelernt. Spiel eine Platte, VINYL lernt jeden sicher erkannten Song mit.</p>
+      <ol id="memory-list" class="memory-list"></ol>
+    </div>
+  </dialog>
+
+  <!-- First visit and the "?" button: what to set up so VINYL fits this turntable. -->
+  <dialog id="help-dialog" class="settings-dialog help-dialog" aria-labelledby="help-dialog-title">
+    <div class="dialog-head">
+      <h2 id="help-dialog-title">Willkommen bei VINYL</h2>
+      <button class="ghost-button" type="button" data-close>Schließen</button>
+    </div>
+    <div class="help-body">
+      <section class="help-step" data-step="0">
+        <p class="help-kicker">Schritt 1 von 5</p>
+        <h3>Dein Plattenspieler, live im Browser</h3>
+        <p>VINYL streamt, was auf deinem Plattenspieler läuft, zeigt es auf einem 3D-Plattenspieler und erkennt die Songs.
+           Drück <strong>Play</strong>, um mitzuhören. Erkannte Platten landen in deiner Sammlung.</p>
+        <p class="muted">Ein paar Einstellungen machen die Erkennung von Pausen und Seitenenden zuverlässig.
+           Dafür brauchst du das Admin-Passwort, beim ersten Öffnen der Einstellungen legst du es fest.</p>
+      </section>
+      <section class="help-step" data-step="1" hidden>
+        <p class="help-kicker">Schritt 2 von 5</p>
+        <h3>Tonarm und Seitenende</h3>
+        <p><strong>Hebt dein Plattenspieler den Arm am Ende einer Seite selbst ab?</strong> (Endabschaltung, Auto-Return)
+           Dann schalte „Endabschaltung“ ein: Lange Stille nach einer Plattenseite gilt als Seitenende.
+           Ohne Endabschaltung erkennt VINYL das Knacken der Auslaufrille.</p>
+        <p>Unter „Seitenende erst nach so viel Stille“ legst du fest, wie lange es still sein muss, bevor VINYL
+           „Seite zu Ende“ meldet. Bei ruhigen Platten (Klassik, Soundtracks) lieber 3 oder 5 Minuten.</p>
+        <button class="ghost-button" type="button" data-setting="#auto_return">Tonarm einstellen</button>
+      </section>
+      <section class="help-step" data-step="2" hidden>
+        <p class="help-kicker">Schritt 3 von 5</p>
+        <h3>Pegel und Stille</h3>
+        <p>VINYL braucht eine Schwelle, ab der es still ist. <strong>Heb den Tonarm hoch</strong>, öffne die Einstellungen
+           und klick auf „Auf aktuelles Rauschen + 6 dB setzen“. Damit trennt VINYL Songs, Pausen und das Seitenende sauber.</p>
+        <p class="muted">Ist die Aufnahme sehr leise, hilft eine Software-Verstärkung, siehe README.</p>
+        <button class="ghost-button" type="button" data-setting="#calibrate">Schwelle kalibrieren</button>
+      </section>
+      <section class="help-step" data-step="3" hidden>
+        <p class="help-kicker">Schritt 4 von 5</p>
+        <h3>Titelerkennung</h3>
+        <p>Für neue Platten fragt VINYL Erkennungsdienste wie <strong>AudD</strong> oder <strong>ACRCloud</strong>.
+           Dafür trägst du in den Einstellungen deine API-Keys ein. Ohne Key läuft alles andere trotzdem.</p>
+        <p>Viele Songs erkennt VINYL kostenlos: über die <strong>Titelliste</strong> der Platte (nach dem ersten Song einer Seite)
+           und über sein <strong>Gedächtnis</strong>.</p>
+        <button class="ghost-button" type="button" data-setting="#providers">Dienste einrichten</button>
+      </section>
+      <section class="help-step" data-step="4" hidden>
+        <p class="help-kicker">Schritt 5 von 5</p>
+        <h3>Sammlung und Gedächtnis</h3>
+        <p>Jede erkannte Platte erscheint unten in deiner <strong>Sammlung</strong>. Mit „Bearbeiten“ kannst du sie umbenennen,
+           ein anderes Cover wählen, Platten zusammenführen oder Songs verschieben und löschen.</p>
+        <p>Das <strong>Gehirn</strong> oben rechts zeigt, welche Songs VINYL gelernt hat. Dort kannst du das Gedächtnis
+           auch exportieren und auf einem anderen VINYL importieren. Dieses Fenster öffnest du jederzeit wieder mit dem <strong>?</strong>.</p>
+      </section>
+      <div class="help-nav">
+        <div class="help-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="row">
+          <button id="help-back" class="ghost-button" type="button">Zurück</button>
+          <button id="help-next" class="primary-button" type="button">Weiter</button>
+        </div>
+      </div>
     </div>
   </dialog>
 

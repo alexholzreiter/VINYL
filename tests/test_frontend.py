@@ -19,7 +19,7 @@ def test_settings_script_ids_exist_in_markup():
 def test_dashboard_script_ids_exist_in_markup():
     markup = ids_in('templates/index.html') | ids_in('templates/_settings_panel.html')
     used = set()
-    for script in ('static/js/main.js', 'static/js/dashboard/collection.js'):
+    for script in ('static/js/main.js', 'static/js/dashboard/collection.js', 'static/js/dashboard/memory.js'):
         used |= set(re.findall(r"""(?:\$\(|querySelector\()['"]#([\w-]+)['"]""", (ROOT / script).read_text()))
     missing = used - markup
     assert not missing, f'dashboard scripts use ids missing from the markup: {sorted(missing)}'

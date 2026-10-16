@@ -866,6 +866,10 @@ class TurntableListener:
                 # newly configured: identify the song that is already playing
                 self.scheduler.track_started(time.monotonic(), self.chain.snippet_seconds)
 
+    def forget_memory_cache(self):
+        """The memory changed from outside (import, forget): look the current song up again."""
+        self._known_cache = None
+
     def replace_cover(self, cover: tuple[bytes, str]):
         """The owner picked another cover for the record that is playing."""
         with self.lock:

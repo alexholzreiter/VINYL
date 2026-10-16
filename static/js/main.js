@@ -3,6 +3,7 @@ import { createVuMeter } from './dashboard/vu.js';
 import { startStatusPolling } from './dashboard/status.js';
 import { announceSideEnd } from './dashboard/notify.js';
 import { createCollection } from './dashboard/collection.js';
+import { createMemoryPanel } from './dashboard/memory.js';
 
 const $ = sel => document.querySelector(sel);
 
@@ -97,7 +98,7 @@ async function showCover(url) {
 }
 
 const collection = createCollection(document.querySelector('.collection'), {
-  onNeedsLogin: () => $('#open-settings').click(),
+  onNeedsLogin: () => openSettings(),
 });
 let lastRecognised = null;
 
@@ -278,15 +279,32 @@ document.addEventListener('keydown', e => {
 // ── settings dialog (the stream and the deck keep running underneath) ───────
 const settingsDialog = $('#settings-dialog');
 let settingsUi = null;
-$('#open-settings').addEventListener('click', async e => {
-  e.preventDefault();
+let settingsTarget = 0;
+/** Open the settings; with `target`, scroll to that setting once it is shown (after logging in). */
+async function openSettings(target) {
   if (!settingsUi) {
     const { initSettings } = await import('./settings.js');
     settingsUi = initSettings({ isActive: () => settingsDialog.open });
   } else {
     settingsUi.refresh();
   }
-  settingsDialog.showModal();
+  if (!settingsDialog.open) settingsDialog.showModal();
+  if (!target) return;
+  const run = ++settingsTarget;
+  const find = () => {
+    if (run !== settingsTarget || !settingsDialog.open) return;
+    const node = settingsDialog.querySelector(target);
+    if (!node || node.closest('[hidden]')) return setTimeout(find, 300);   // still logging in
+    const spot = node.closest('.card') ?? node;
+    spot.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    spot.classList.add('is-pointed');
+    setTimeout(() => spot.classList.remove('is-pointed'), 2400);
+  };
+  find();
+}
+$('#open-settings').addEventListener('click', e => {
+  e.preventDefault();
+  openSettings();
 });
 const closeSettings = () => {
   if (settingsUi?.isDirty() && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
@@ -302,6 +320,50 @@ settingsDialog.addEventListener('cancel', e => {   // Escape key
 settingsDialog.addEventListener('click', e => {    // click on the backdrop
   if (e.target === settingsDialog) closeSettings();
 });
+
+// ── song memory and help: dialogs over the dashboard ────────────────────────
+for (const dialog of document.querySelectorAll('.memory-dialog, .help-dialog')) {
+  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+}
+const memoryPanel = createMemoryPanel($('#memory-dialog'), {
+  onNeedsLogin: () => openSettings(),
+  onChange: () => collection.refresh(),
+});
+$('#open-memory').addEventListener('click', () => memoryPanel.open());
+
+const helpDialog = $('#help-dialog');
+const helpSteps = [...helpDialog.querySelectorAll('.help-step')];
+const helpDots = [...helpDialog.querySelectorAll('.help-dots i')];
+let helpStep = 0;
+function showHelpStep(step) {
+  helpStep = Math.max(0, Math.min(helpSteps.length - 1, step));
+  helpSteps.forEach((node, i) => { node.hidden = i !== helpStep; });
+  helpDots.forEach((dot, i) => dot.classList.toggle('on', i === helpStep));
+  $('#help-back').hidden = helpStep === 0;
+  $('#help-next').textContent = helpStep === helpSteps.length - 1 ? 'Los geht’s' : 'Weiter';
+}
+function openHelp() {
+  showHelpStep(0);
+  helpDialog.showModal();
+}
+$('#help-back').addEventListener('click', () => showHelpStep(helpStep - 1));
+$('#help-next').addEventListener('click', () => {
+  if (helpStep === helpSteps.length - 1) helpDialog.close();
+  else showHelpStep(helpStep + 1);
+});
+helpDialog.querySelectorAll('[data-setting]').forEach(button => button.addEventListener('click', () => {
+  helpDialog.close();
+  openSettings(button.dataset.setting);
+}));
+$('#open-help').addEventListener('click', openHelp);
+helpDialog.addEventListener('close', () => {
+  try { localStorage.setItem('vinyl-welcome', '1'); } catch { /* private mode */ }
+});
+// first visit on this device: a short tour of what to set up
+let welcomed = true;
+try { welcomed = Boolean(localStorage.getItem('vinyl-welcome')); } catch { /* private mode: don't nag */ }
+if (!welcomed) setTimeout(() => { if (!document.querySelector('dialog[open]')) openHelp(); }, 1200);
 
 // ── clock ────────────────────────────────────────────────────────────────────
 const clock = $('#clock');

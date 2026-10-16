@@ -12,6 +12,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS albums (
@@ -128,6 +129,26 @@ class History:
             row = self.db.execute('SELECT id FROM tracks WHERE album_id = ? AND key = ?',
                                   (album_id, normalise(track.title))).fetchone()
         return row['id'] if row else None
+
+    def ensure_track(self, artist: str, album: str, title: str, year: str | None = None,
+                     cover: tuple[bytes, str] | None = None) -> int:
+        """The collection's id for a song, adding it (without a play) if it isn't there yet,
+        e.g. for songs imported into the memory."""
+        song = SimpleNamespace(artist=artist, album=album, title=title, year=year)
+        album_key, album_artist, album_title = self._album_of(song)
+        now = time.time()
+        with self.lock, self.db:
+            album_id = self._resolve(song)
+            if album_id is None:
+                album_id = self.db.execute(
+                    'INSERT INTO albums (key, artist, title, year, first_played, last_played) VALUES (?, ?, ?, ?, ?, ?)',
+                    (album_key, album_artist, album_title, year, now, now)).lastrowid
+            if cover and not self.db.execute('SELECT cover_type FROM albums WHERE id = ?', (album_id,)).fetchone()[0]:
+                self._save_cover(album_id, cover)
+            self.db.execute('INSERT OR IGNORE INTO tracks (album_id, key, title, plays, last_played) VALUES (?, ?, ?, 0, ?)',
+                            (album_id, normalise(title), title, now))
+            return self.db.execute('SELECT id FROM tracks WHERE album_id = ? AND key = ?',
+                                   (album_id, normalise(title))).fetchone()['id']
 
     def record(self, track, cover: tuple[bytes, str] | None = None, now: float | None = None) -> int:
         """Count one play of `track` (a recognition.Track). Returns the album id."""

@@ -283,3 +283,56 @@ def test_an_unheard_expected_song_sends_the_listener_back_to_the_services(follow
     assert not listener.plan_confirmed              # the next request goes to a service
     assert plays(history, 'Maschine brennt') == 1
     assert history.track_id(rec.Track('Maschine brennt', 'Falco', album='Falco 60'))   # learned songs stay
+
+
+def test_export_and_import_carry_songs_and_covers_to_another_vinyl(tmp_path):
+    source = History(tmp_path / 'a')
+    m = mem.SongMemory(source)
+    full = song(4, 60)
+    source.record(rec.Track('Jeanny', 'Falco', album='Falco 60', year='2017'), cover=(b'cover', 'image/jpeg'))
+    m.learn(source.track_id(rec.Track('Jeanny', 'Falco', album='Falco 60')), mem.hashes(full), length=60)
+    data = mem.SongMemory(source).export()
+    import json
+    data = json.loads(json.dumps(data))          # it travels as a file
+
+    target = History(tmp_path / 'b')
+    other = mem.SongMemory(target)
+    assert other.import_(data) == {'learned': 1, 'extended': 0, 'skipped': 0}
+    [entry] = other.songs()
+    assert (entry['title'], entry['album'], entry['complete']) == ('Jeanny', 'Falco 60', True)
+    album = target.albums()[0]
+    assert target.cover(album['id']) == (b'cover', 'image/jpeg') and album['plays'] == 0   # no play counted
+    found = other.match(mem.hashes(play_again(full)[20 * mem.RATE:34 * mem.RATE]), query_seconds=14)
+    assert found and found[0] == entry['id']
+    assert other.import_(data) == {'learned': 0, 'extended': 0, 'skipped': 1}   # nothing new the second time
+
+    with pytest.raises(ValueError):
+        other.import_({'format': 'something else'})
+    with pytest.raises(ValueError):
+        other.import_(dict(data, fingerprint={'rate': 8000}))
+
+
+def test_memory_api(tmp_path, monkeypatch):
+    import app as vinyl
+    from settings import SettingsStore
+    history = History(tmp_path)
+    memory = mem.SongMemory(history)
+    monkeypatch.setattr(vinyl, 'collection', history)
+    monkeypatch.setattr(vinyl, 'memory', memory)
+    monkeypatch.setattr(vinyl, 'store', SettingsStore(tmp_path / 's.json', env={}))
+    monkeypatch.setattr(vinyl, '_listener_started', True)
+    vinyl.app.secret_key = vinyl.store.secret_key()
+    client = vinyl.app.test_client()
+    h = {'X-Vinyl': '1'}
+    track_id = learn(history, memory, 'Song A', song(1))
+    listed = client.get('/api/memory').get_json()
+    assert listed['songs'][0]['title'] == 'Song A' and listed['songs'] == memory.songs()
+    assert client.get('/api/memory/export', headers=h).status_code == 401
+    assert client.delete(f'/api/memory/{track_id}', headers=h).status_code == 401
+    client.post('/api/auth/setup', json={'password': 'plattenteller'}, headers=h)
+    exported = client.get('/api/memory/export', headers=h)
+    assert exported.status_code == 200 and 'attachment' in exported.headers['Content-Disposition']
+    assert client.delete(f'/api/memory/{track_id}', headers=h).status_code == 204
+    assert memory.songs() == []
+    assert client.post('/api/memory/import', json=exported.get_json(), headers=h).get_json()['learned'] == 1
+    assert client.post('/api/memory/import', json={'x': 1}, headers=h).status_code == 400

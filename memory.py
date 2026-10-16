@@ -11,8 +11,10 @@ agree on the same time offset between the stored song and what is playing now.
 """
 from __future__ import annotations
 
+import base64
 import io
 import logging
+import zlib
 import threading
 import time
 import wave
@@ -45,6 +47,10 @@ CREATE TABLE IF NOT EXISTS remembered (
     covered REAL
 );
 """
+EXPORT_FORMAT = 'vinyl-memory/1'
+# everything a fingerprint depends on: files from another setting can't be matched
+FINGERPRINT = {'rate': RATE, 'n_fft': N_FFT, 'hop': HOP, 'bins': [F_LO, F_HI], 'peak': [PEAK_T, PEAK_F],
+               'per_second': PEAKS_PER_SECOND, 'fan_out': FAN_OUT, 'dt': [DT_MIN, DT_MAX]}
 COMPLETE = 0.85          # share of a song that counts as learned completely
 MIN_GAIN = 15            # seconds of new material worth extending a song for
 
@@ -219,6 +225,69 @@ class SongMemory:
                 'JOIN albums a ON a.id = t.album_id JOIN remembered r ON r.track_id = t.id WHERE t.id = ?',
                 (track_id,)).fetchone()
         return dict(row) if row else None
+
+    def songs(self) -> list[dict]:
+        """Every learned song with how much of it is known, most recently learned first."""
+        with self.lock:
+            rows = self.db.execute(
+                'SELECT r.track_id, r.length, r.covered, r.learned_at, t.title, t.album_id, a.artist, '
+                'a.title AS album, a.year, a.cover_type, COALESCE(a.cover_at, a.first_played) AS cover_at FROM remembered r JOIN tracks t ON t.id = r.track_id '
+                'JOIN albums a ON a.id = t.album_id ORDER BY r.learned_at DESC').fetchall()
+        return [{'id': r['track_id'], 'title': r['title'], 'artist': r['artist'], 'album': r['album'],
+                 'album_id': r['album_id'], 'year': r['year'], 'length': r['length'], 'learned_at': r['learned_at'],
+                 'share': round(min(1.0, (r['covered'] or 0) / r['length']), 3) if r['length'] else 1.0,
+                 'complete': not r['length'] or (r['covered'] or 0) / r['length'] >= COMPLETE,
+                 'cover': f'api/collection/{r["album_id"]}/cover?v={int(r["cover_at"] * 1e6)}' if r['cover_type'] else None}
+                for r in rows]
+
+    def forget(self, track_id: int) -> bool:
+        with self.lock, self.db:
+            self.db.execute('DELETE FROM fingerprints WHERE track_id = ?', (track_id,))
+            return bool(self.db.execute('DELETE FROM remembered WHERE track_id = ?', (track_id,)).rowcount)
+
+    # ── export / import: a backup, or a record package to share ──────────────
+    def export(self) -> dict:
+        songs, covers = [], {}
+        for song in self.songs():
+            with self.lock:
+                prints = np.array(self.db.execute('SELECT hash, t FROM fingerprints WHERE track_id = ? ORDER BY t',
+                                                  (song['id'],)).fetchall(), dtype='<u4').reshape(-1, 2)
+            songs.append({k: song[k] for k in ('title', 'artist', 'album', 'year', 'length', 'learned_at')}
+                         | {'prints': base64.b64encode(zlib.compress(prints.tobytes(), 9)).decode()})
+            if song['cover'] and song['album_id'] not in covers:
+                image = self.history.cover(song['album_id'])
+                if image:
+                    covers[song['album_id']] = {'artist': song['artist'], 'album': song['album'], 'type': image[1],
+                                                'data': base64.b64encode(image[0]).decode()}
+        return {'format': EXPORT_FORMAT, 'fingerprint': FINGERPRINT, 'exported_at': time.time(),
+                'songs': songs, 'covers': list(covers.values())}
+
+    def import_(self, data: dict) -> dict:
+        """Learn the songs of an export; songs known already are completed where the file knows more."""
+        if not isinstance(data, dict) or data.get('format') != EXPORT_FORMAT:
+            raise ValueError('Keine VINYL-Gedächtnis-Datei')
+        if data.get('fingerprint') != FINGERPRINT:
+            raise ValueError('Die Datei stammt von einer VINYL-Version mit anderen Fingerabdrücken')
+        covers = {}
+        for c in data.get('covers') or []:
+            try:
+                covers[(c['artist'], c['album'])] = (base64.b64decode(c['data']), str(c['type']))
+            except (KeyError, TypeError, ValueError):
+                continue
+        result = {'learned': 0, 'extended': 0, 'skipped': 0}
+        for song in data.get('songs') or []:
+            try:
+                title, artist, album = str(song['title']), str(song['artist']), str(song.get('album') or '')
+                raw = zlib.decompress(base64.b64decode(song['prints']))
+                prints = np.frombuffer(raw, dtype='<u4').reshape(-1, 2)
+                length = float(song['length']) if song.get('length') else None
+            except (KeyError, TypeError, ValueError, zlib.error):
+                result['skipped'] += 1
+                continue
+            track_id = self.history.ensure_track(artist, album, title, song.get('year'), covers.get((artist, album)))
+            outcome = self.learn(track_id, [(int(h), int(t)) for h, t in prints], length)
+            result[outcome or 'skipped'] += 1
+        return result
 
     def song_count(self) -> int:
         with self.lock:

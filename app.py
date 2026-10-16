@@ -1,6 +1,7 @@
 """VINYL: local Icecast dashboard and audio proxy for a streaming turntable."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -71,6 +72,7 @@ def cover_from_collection(track):
     return collection.cover(album_id) if album_id else None
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024    # memory imports
 
 
 @app.context_processor
@@ -323,6 +325,50 @@ def choose_cover(album_id: int):
     if listener.track and collection.album_id(listener.track) == album_id:
         listener.replace_cover(image)      # the record on the platter: update "Jetzt läuft" and the label too
     return '', 204
+
+
+# ── song memory ──────────────────────────────────────────────────────────────
+
+def need_memory():
+    if not memory:
+        abort(404)
+
+
+@app.get('/api/memory')
+def memory_songs():
+    need_memory()
+    return jsonify(songs=memory.songs(), totals=memory.stats())
+
+
+@app.delete('/api/memory/<int:track_id>')
+def forget_song(track_id: int):
+    require_admin()
+    need_memory()
+    if not memory.forget(track_id):
+        abort(404)
+    listener.forget_memory_cache()
+    return '', 204
+
+
+@app.get('/api/memory/export')
+def export_memory():
+    require_admin()
+    need_memory()
+    name = f'vinyl-gedaechtnis-{datetime.now():%Y-%m-%d}.json'
+    return Response(json.dumps(memory.export(), separators=(',', ':')), content_type='application/json',
+                    headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
+
+@app.post('/api/memory/import')
+def import_memory():
+    require_admin()
+    need_memory()
+    try:
+        result = memory.import_(request.get_json(force=True, silent=True))
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+    listener.forget_memory_cache()
+    return jsonify(result)
 
 
 @app.delete('/api/collection/tracks/<int:track_id>')
