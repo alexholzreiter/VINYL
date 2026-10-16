@@ -89,7 +89,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
 
     if (album.favorite?.plays > 1) {   // a favourite needs at least a second play
       const fav = el('p', 'cf-favorite');
-      fav.append(el('span', 'cf-heart', '♥'), ' Lieblingslied: ', el('strong', null, album.favorite.title), ` · ${times(album.favorite.plays)}`);
+      fav.append(el('span', 'cf-heart', '♥'), ' ' + t('Favourite song') + ': ', el('strong', null, album.favorite.title), ` · ${times(album.favorite.plays)}`);
       details.append(fav);
     }
 

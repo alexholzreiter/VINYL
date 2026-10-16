@@ -60,6 +60,7 @@
  "Export": "Exportieren",
  "Export failed ({status}).": "Export fehlgeschlagen ({status}).",
  "Exported: {name}. The file holds fingerprints and covers, no music.": "Exportiert: {name}. Die Datei enthält Fingerabdrücke und Cover, keine Musik.",
+ "Favourite song": "Lieblingslied",
  "ffmpeg not found": "ffmpeg nicht gefunden",
  "Find cover": "Cover suchen",
  "For example a wrongly recognised record": "Zum Beispiel bei einer falsch erkannten Platte",
