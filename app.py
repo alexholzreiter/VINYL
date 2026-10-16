@@ -505,6 +505,16 @@ def audio_proxy():
                     headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
+@app.get('/api/info')
+def info():
+    """Who is this? For clients that connect by address (and to check a Bonjour hit)."""
+    return jsonify(app='vinyl', version=VERSION, station=station_name(None), audio='audio',
+                   memory=bool(memory))
+
+
 if __name__ == '__main__':
+    from discovery import announce
+    port = int(os.environ.get('VINYL_PORT', '8080'))
+    bonjour = announce('VINYL', port, VERSION, station_name(None))
     app.run(host=os.environ.get('VINYL_HOST', '0.0.0.0'),
-            port=int(os.environ.get('VINYL_PORT', '8080')), threaded=True)
+            port=port, threaded=True)
