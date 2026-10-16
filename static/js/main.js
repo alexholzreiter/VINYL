@@ -146,6 +146,7 @@ startStatusPolling({
 
     const previous = source;
     source = s?.turntable?.source ?? 'offline';
+    collection.setPlaying(source === 'music' && !flipped);
     runoutRpm = s?.turntable?.rpm ?? null;
     if (flipped && source !== 'side_end') flipped = false;
     if (source !== previous) {

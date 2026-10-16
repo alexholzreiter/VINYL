@@ -37,7 +37,9 @@ def asset_version() -> str:
     return format(stamp, 'x')
 
 
+VERSION = '0.9.0'
 ASSET_VERSION = asset_version()
+BUILT = datetime.fromtimestamp(int(ASSET_VERSION, 16) / 1e9).strftime('%d.%m.%Y, %H:%M') if ASSET_VERSION != '0' else ''
 store = SettingsStore(default_path())
 collection = History(default_path().parent)
 
@@ -69,6 +71,11 @@ def cover_from_collection(track):
     return collection.cover(album_id) if album_id else None
 
 app = Flask(__name__)
+
+
+@app.context_processor
+def version_info():
+    return {'vinyl_version': VERSION, 'vinyl_built': BUILT}
 app.secret_key = store.secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict')
 

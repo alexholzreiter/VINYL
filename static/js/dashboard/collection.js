@@ -44,6 +44,9 @@ export function createCollection(root, { onNeedsLogin } = {}) {
   const empty = root.querySelector('#cf-empty');
   const totals = root.querySelector('#collection-totals');
   let albums = [], index = 0, current = null, items = [], editing = null;
+  let playing = false;              // is the turntable playing right now (vs. paused, side ended)?
+  const expanded = new Set();       // albums whose whole track list is shown
+  const SHOWN = 5;
 
   function layout() {
     const size = parseFloat(getComputedStyle(flow).getPropertyValue('--cf-size')) || 180;
@@ -71,7 +74,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
 
     const stats = el('p', 'cf-stats');
     stats.textContent = `${times(album.plays)} gespielt · zuletzt ${ago(album.last_played)}`;
-    if (album.id === current) stats.prepend(el('span', 'cf-live', 'läuft gerade'));
+    if (album.id === current && playing) stats.prepend(el('span', 'cf-live', 'läuft gerade'));
     details.append(stats);
 
     if (album.remembered) {
@@ -90,7 +93,8 @@ export function createCollection(root, { onNeedsLogin } = {}) {
 
     const list = el('ol', 'cf-tracks');
     const max = Math.max(...album.tracks.map(t => t.plays));
-    if (editing !== album.id) album.tracks.slice(0, 5).forEach(t => {
+    const all = expanded.has(album.id);
+    if (editing !== album.id) album.tracks.slice(0, all ? undefined : SHOWN).forEach(t => {
       const li = el('li');
       const title = el('span', 'cf-track-title', t.title);
       if (t.remembered) {
@@ -105,6 +109,16 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       list.append(li);
     });
     details.append(list);
+    if (editing !== album.id && album.tracks.length > SHOWN) {
+      const more = el('button', 'cf-more', all ? 'Weniger anzeigen' : `Alle ${album.tracks.length} Songs anzeigen`);
+      more.type = 'button';
+      more.setAttribute('aria-expanded', String(all));
+      more.addEventListener('click', () => {
+        all ? expanded.delete(album.id) : expanded.add(album.id);
+        renderDetails();
+      });
+      details.append(more);
+    }
 
     const actions = el('div', 'cf-actions');
     const edit = el('button', 'ghost-button cf-remove', editing === album.id ? 'Fertig' : 'Bearbeiten');
@@ -301,7 +315,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       } else {
         item.append(placeholder(album));
       }
-      if (album.id === current) item.classList.add('is-playing');
+      item.classList.toggle('is-playing', album.id === current && playing);
       if (album.remembered) item.append(brain('cf-item-brain'));
       item.addEventListener('click', () => go(i));
       track.append(item);
@@ -367,6 +381,14 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     } catch { /* the Pi may be restarting; try again with the next song */ }
   }
 
+  /** The turntable started or stopped: the "playing" marks follow it. */
+  function setPlaying(next) {
+    if (next === playing) return;
+    playing = next;
+    items.forEach((item, i) => item.classList.toggle('is-playing', albums[i]?.id === current && playing));
+    renderDetails();
+  }
+
   refresh();
-  return { refresh };
+  return { refresh, setPlaying };
 }

@@ -29,6 +29,7 @@
       <ol id="providers" class="providers"></ol>
     </section>
 
+    <div class="settings-stack">
     <section class="card">
       <h2 class="eyebrow">Pausen &amp; Seitenende</h2>
       <p class="muted lead">
@@ -62,39 +63,43 @@
       </label>
     </section>
 
-    <section class="card">
-      <h2 class="eyebrow">Benachrichtigungen <span class="muted">gilt für dieses Gerät</span></h2>
-      <label class="switch-row">
-        <input type="checkbox" id="notify-sound">
-        <span><strong>Ton bei Seitenende</strong><br><span class="muted">Ein kurzer Gong, wenn die Platte ausgelaufen ist.</span></span>
-      </label>
-      <button id="test-gong" class="ghost-button" type="button">Gong testen</button>
-      <label class="switch-row">
-        <input type="checkbox" id="notify-system">
-        <span><strong>Systembenachrichtigung</strong><br><span class="muted" id="notify-system-hint">Meldung am Handy oder Rechner, auch wenn der Tab im Hintergrund ist.</span></span>
-      </label>
-      <p class="muted small">Ein Hinweis im Dashboard erscheint immer.</p>
-    </section>
+      <section class="card">
+        <h2 class="eyebrow">Allgemein</h2>
+        <label class="field">
+          <span>Stationsname</span>
+          <input id="station" name="station" type="text" maxlength="60" placeholder="aus Icecast übernehmen">
+        </label>
+      </section>
+    </div>
 
-    <section class="card">
-      <h2 class="eyebrow">Allgemein</h2>
-      <label class="field">
-        <span>Stationsname</span>
-        <input id="station" name="station" type="text" maxlength="60" placeholder="aus Icecast übernehmen">
-      </label>
-    </section>
-
-    <section class="card">
-      <h2 class="eyebrow">Zugang</h2>
-      <div class="form">
-        <label class="field"><span>Aktuelles Passwort</span><input id="pw-current" type="password" autocomplete="current-password"></label>
-        <label class="field"><span>Neues Passwort</span><input id="pw-new" type="password" autocomplete="new-password" minlength="6"></label>
-        <div class="row">
-          <button id="pw-change" class="ghost-button" type="button">Passwort ändern</button>
-          <button id="logout" class="ghost-button" type="button">Abmelden</button>
+    <div class="settings-stack">
+      <section class="card">
+        <h2 class="eyebrow">Zugang</h2>
+        <div class="form">
+          <label class="field"><span>Aktuelles Passwort</span><input id="pw-current" type="password" autocomplete="current-password"></label>
+          <label class="field"><span>Neues Passwort</span><input id="pw-new" type="password" autocomplete="new-password" minlength="6"></label>
+          <div class="row">
+            <button id="pw-change" class="ghost-button" type="button">Passwort ändern</button>
+            <button id="logout" class="ghost-button" type="button">Abmelden</button>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <section class="card">
+        <h2 class="eyebrow">Benachrichtigungen <span class="muted">gilt für dieses Gerät</span></h2>
+        <label class="switch-row">
+          <input type="checkbox" id="notify-sound">
+          <span><strong>Ton bei Seitenende</strong><br><span class="muted">Ein kurzer Gong, wenn die Platte ausgelaufen ist.</span></span>
+        </label>
+        <button id="test-gong" class="ghost-button" type="button">Gong testen</button>
+        <label class="switch-row">
+          <input type="checkbox" id="notify-system">
+          <span><strong>Systembenachrichtigung</strong><br><span class="muted" id="notify-system-hint">Meldung am Handy oder Rechner, auch wenn der Tab im Hintergrund ist.</span></span>
+        </label>
+        <p class="muted small">Ein Hinweis im Dashboard erscheint immer.</p>
+      </section>
+
+    </div>
 
     <div class="savebar" id="savebar" hidden>
       <span>Ungespeicherte Änderungen</span>
@@ -102,6 +107,9 @@
       <button class="primary-button" type="submit">Speichern</button>
     </div>
   </form>
+
+<p class="settings-version">VINYL {{ vinyl_version }}{% if vinyl_built %} · Stand {{ vinyl_built }}{% endif %}
+  · <a href="https://github.com/alexholzreiter/VINYL" target="_blank" rel="noopener">GitHub</a></p>
 
 <template id="provider-template">
   <li class="provider">

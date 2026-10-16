@@ -289,7 +289,7 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 
 /* ── record collection: coverflow ─────────────────────────────────────────── */
 
-.collection { overflow: hidden; }
+.collection { overflow: hidden; min-width: 0; }
 .coverflow {
   --cf-size: 190px;
   position: relative; height: calc(var(--cf-size) * 1.42);
@@ -327,11 +327,11 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 }
 .cf-drop:hover { color: #ffb4a6; border-color: rgba(229, 83, 61, .55); background: rgba(229, 83, 61, .1); }
 .cf-input {
-  min-width: 0; flex: 1; padding: 6px 10px; border-radius: 6px; font: inherit; font-size: 13px;
+  min-width: 0; width: 0; flex: 1 1 140px; padding: 6px 10px; border-radius: 6px; font: inherit; font-size: 13px;
   color: var(--text); background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong);
 }
 .cf-input:focus { outline: none; border-color: var(--gold-deep); }
-.cf-year { flex: 0 0 72px; }
+.cf-year { flex: 0 0 72px; width: 72px; }
 .cf-offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
 .cf-offer {
   display: grid; gap: 4px; padding: 6px; border-radius: 8px; text-align: left; cursor: pointer;
@@ -360,10 +360,20 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 .cf-prev { left: 30px; }
 .cf-next { right: 30px; }
 
-.cf-details { text-align: center; display: grid; justify-items: center; gap: 6px; min-height: 150px; }
+.cf-details {
+  text-align: center; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px;
+  min-height: 150px; min-width: 0;
+}
+.cf-details > * { max-width: 100%; }
+.cf-more {
+  padding: 2px 10px; border: 0; background: none; cursor: pointer;
+  font: 12px var(--sans); color: var(--gold); text-decoration: underline; text-underline-offset: 3px;
+}
+.cf-more:hover { color: var(--text); }
 .cf-head { display: grid; gap: 2px; }
 .cf-title { font: 400 26px/1.15 var(--serif); }
-.cf-artist { color: #b9b4ac; font-size: 14px; }
+.cf-artist { color: #b9b4ac; font-size: 14px; overflow-wrap: anywhere; }
+.cf-title { overflow-wrap: anywhere; }
 .cf-stats, .cf-favorite { margin: 0; font-size: 13px; color: var(--muted); }
 .cf-favorite strong { color: var(--text); font-weight: 600; }
 .cf-heart { color: var(--live); }
@@ -388,13 +398,14 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 .cf-remove:hover { color: #f2c0ae; border-color: rgba(229, 83, 61, .5); }
 .cf-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .cf-editor {
-  width: min(560px, 100%); margin-top: 8px; padding: 14px; display: grid; gap: 8px; text-align: left;
+  width: min(560px, 100%); margin-top: 8px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 8px; text-align: left;
   border: 1px solid var(--line-strong); border-radius: 12px; background: rgba(255, 255, 255, .02);
 }
 .cf-edit-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #c9c5be; flex-wrap: wrap; }
 .cf-edit-row > span { flex: 1 1 180px; min-width: 0; }
 .cf-edit-row select {
-  flex: 1 1 200px; min-width: 0; padding: 6px 8px; border-radius: 8px;
+  flex: 1 1 200px; min-width: 0; width: 100%; max-width: 100%; padding: 6px 8px; border-radius: 8px;
   background: #0f0f12; color: var(--text); border: 1px solid var(--line-strong); font: 12.5px var(--sans);
 }
 .cf-edit-hint { margin: 6px 0 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -440,15 +451,15 @@ body[data-player="playing"] .vu::after { opacity: 1; }
 /* ── responsive ───────────────────────────────────────────────────────────── */
 
 @media (max-width: 1100px) {
-  .hero { grid-template-columns: 1fr; }
+  .hero { grid-template-columns: minmax(0, 1fr); }
   .side { display: grid; grid-template-columns: 1fr 1fr; }
   .stage { min-height: 520px; }
 }
 @media (max-width: 1100px) {
-  .grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .side, .grid { grid-template-columns: 1fr; }
+  .side, .grid { grid-template-columns: minmax(0, 1fr); }
   .coverflow { --cf-size: 140px; margin: 0 -20px; }
   .cf-prev { left: 10px; }
   .cf-next { right: 10px; }
@@ -479,6 +490,10 @@ a.ghost-button { text-decoration: none; display: inline-flex; align-items: cente
 .settings { padding-bottom: 120px; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
 .span-2 { grid-column: span 2; }
+/* the short cards stack beside the long one, without gaps */
+.settings-stack { display: grid; gap: 18px; align-content: start; min-width: 0; }
+.settings-version { margin: 18px 0 0; text-align: center; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.settings-version a { color: inherit; }
 .narrow { max-width: 460px; margin: 40px auto; }
 .lead { margin: -6px 0 18px; font-size: 13px; }
 .small { font-size: 12px; }

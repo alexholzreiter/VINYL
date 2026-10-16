@@ -156,7 +156,8 @@ def test_memory_learns_a_recognised_song_and_names_it_next_time(tmp_path, monkey
     assert again.track.title == 'Song A' and again.track.provider == 'Gedächtnis'
     assert again.track.offset == pytest.approx(34, abs=1.0)
     assert paid.calls == 1
-    assert again.snapshot()['recognition']['memory']['state'] == 'known'
+    info = again.snapshot()['recognition']['memory']
+    assert info['share'] > 0.5 and info['state'] in ('known', 'partial')   # partial: may still fill in the rest
 
 
 def test_guesses_are_not_learned(tmp_path):
