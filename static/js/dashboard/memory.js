@@ -30,6 +30,13 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
   const list = $('#memory-list'), summary = $('#memory-summary'), empty = $('#memory-empty');
   const message = $('#memory-message'), file = $('#memory-file');
   const search = $('#memory-search'), nothing = $('#memory-nothing');
+  const chips = [...dialog.querySelectorAll('#memory-filter .chip')];
+  let view = 'all';      // all | complete | partial | missing
+  chips.forEach(chip => chip.addEventListener('click', () => {
+    view = chip.dataset.filter;
+    chips.forEach(c => c.setAttribute('aria-pressed', String(c === chip)));
+    filter();
+  }));
   // "a tout le monde" finds "À tout le monde"
   const plain = text => (text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -37,7 +44,7 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
     const words = plain(search.value).split(/\s+/).filter(Boolean);
     let shown = 0;
     for (const li of list.children) {
-      const hit = words.every(word => li.dataset.search.includes(word));
+      const hit = (view === 'all' || li.dataset.state === view) && words.every(word => li.dataset.search.includes(word));
       li.hidden = !hit;
       shown += hit;
     }
@@ -70,8 +77,10 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
       summary.textContent = t('The memory cannot be reached right now.');
       return;
     }
-    const songs = data.songs ?? [];
+    const songs = data.songs ?? [], missing = data.unlearned ?? [];
     const complete = songs.filter(s => s.complete).length;
+    const counts = { all: songs.length + missing.length, complete, partial: songs.length - complete, missing: missing.length };
+    chips.forEach(chip => { chip.lastElementChild.textContent = counts[chip.dataset.filter]; });
     summary.textContent = songs.length
       ? (songs.length === 1 ? t('1 song learned') : t('{n} songs learned', { n: songs.length }))
         + ' · ' + t('{n} complete', { n: complete })
@@ -79,14 +88,15 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
       : '';
     empty.hidden = songs.length > 0;
     $('#memory-export').disabled = songs.length === 0;
-    search.hidden = songs.length < 2;
-    list.replaceChildren(...songs.map(row));
+    search.hidden = songs.length + missing.length < 2;
+    list.replaceChildren(...songs.map(row), ...missing.map(unlearnedRow));
     filter();
   }
 
   function row(song) {
     const li = el('li', 'memory-song');
     li.dataset.complete = String(song.complete);
+    li.dataset.state = song.complete ? 'complete' : 'partial';
     li.dataset.search = plain([song.title, song.artist, song.album].join(' '));
     const art = el('div', 'memory-cover');
     if (song.cover) {
@@ -120,6 +130,33 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
       if (r?.ok) { await load(); onChange?.(); }
     });
     li.append(art, text, forget);
+    return li;
+  }
+
+  /** A song of the collection the memory doesn't know yet. */
+  function unlearnedRow(song) {
+    const li = el('li', 'memory-song');
+    li.dataset.state = 'missing';
+    li.dataset.search = plain([song.title, song.artist, song.album].join(' '));
+    const art = el('div', 'memory-cover');
+    if (song.cover) {
+      const img = el('img');
+      img.src = song.cover;
+      img.alt = '';
+      img.loading = 'lazy';
+      art.append(img);
+    }
+    const text = el('div', 'memory-text');
+    text.append(el('strong', null, song.title),
+                el('span', 'muted', [song.artist, song.album].filter(Boolean).join(' · ')));
+    const progress = el('div', 'memory-progress');
+    const bar = el('div', 'memory-bar');
+    const empty = el('i');
+    empty.style.width = '0';
+    bar.append(empty);
+    progress.append(bar, el('span', null, t('not learned yet · next time it is recognised for sure')));
+    text.append(progress);
+    li.append(art, text, el('span'));
     return li;
   }
 
@@ -162,6 +199,8 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
     open() {
       say('');
       search.value = '';
+      view = 'all';
+      chips.forEach(c => c.setAttribute('aria-pressed', String(c.dataset.filter === 'all')));
       load();
       dialog.showModal();
     },

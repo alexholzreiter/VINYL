@@ -275,6 +275,18 @@ class SongMemory:
                  'cover': f'api/collection/{r["album_id"]}/cover?v={int(r["cover_at"] * 1e6)}' if r['cover_type'] else None}
                 for r in rows]
 
+    def unlearned(self) -> list[dict]:
+        """Songs of the collection the memory doesn't know yet, most recently played first."""
+        with self.lock:
+            rows = self.db.execute(
+                'SELECT t.id, t.title, t.album_id, t.last_played, a.artist, a.title AS album, a.year, a.cover_type, '
+                'COALESCE(a.cover_at, a.first_played) AS cover_at FROM tracks t JOIN albums a ON a.id = t.album_id '
+                'WHERE t.id NOT IN (SELECT track_id FROM remembered) ORDER BY t.last_played DESC').fetchall()
+        return [{'id': r['id'], 'title': r['title'], 'artist': r['artist'], 'album': r['album'],
+                 'album_id': r['album_id'], 'year': r['year'], 'last_played': r['last_played'],
+                 'cover': f'api/collection/{r["album_id"]}/cover?v={int(r["cover_at"] * 1e6)}' if r['cover_type'] else None}
+                for r in rows]
+
     def forget(self, track_id: int) -> bool:
         with self.lock, self.db:
             self.db.execute('DELETE FROM fingerprints WHERE track_id = ?', (track_id,))

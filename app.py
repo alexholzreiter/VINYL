@@ -351,7 +351,7 @@ def need_memory():
 @app.get('/api/memory')
 def memory_songs():
     need_memory()
-    return jsonify(songs=memory.songs(), totals=memory.stats())
+    return jsonify(songs=memory.songs(), unlearned=memory.unlearned(), totals=memory.stats())
 
 
 @app.delete('/api/memory/<int:track_id>')

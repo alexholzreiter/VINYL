@@ -665,6 +665,16 @@ body:has(.settings-dialog[open]) { overflow: hidden; }
 .memory-summary { margin: 0; color: var(--ok); font-size: 14px; }
 .memory-empty { margin: 8px 0; }
 .memory-search { width: 100%; flex: none; padding: 9px 12px; font-size: 14px; }
+.memory-filter { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  padding: 6px 14px; border-radius: 99px; cursor: pointer; font: 500 13px var(--sans);
+  color: var(--muted); background: transparent; border: 1px solid var(--line-strong);
+}
+.chip span { margin-left: 4px; font-variant-numeric: tabular-nums; opacity: .7; }
+.chip:hover { color: var(--text); }
+.chip[aria-pressed="true"] { color: #1b1712; background: var(--gold); border-color: var(--gold); }
+.memory-song[data-state="missing"] .memory-cover { opacity: .45; filter: grayscale(.6); }
+.memory-song[data-state="missing"] .memory-progress { color: var(--muted); }
 .memory-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .memory-song {
   display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center;

@@ -179,6 +179,12 @@
       </div>
       <input id="memory-search" class="cf-input memory-search" type="search" placeholder="{{ t('Search title, artist or record …') }}"
              aria-label="{{ t('Search learned songs') }}" autocomplete="off">
+      <div id="memory-filter" class="memory-filter" role="group" aria-label="{{ t('Show') }}">
+        <button type="button" class="chip" data-filter="all" aria-pressed="true">{{ t('All') }} <span></span></button>
+        <button type="button" class="chip" data-filter="complete" aria-pressed="false">{{ t('Complete') }} <span></span></button>
+        <button type="button" class="chip" data-filter="partial" aria-pressed="false">{{ t('Partly') }} <span></span></button>
+        <button type="button" class="chip" data-filter="missing" aria-pressed="false">{{ t('Not learned') }} <span></span></button>
+      </div>
       <p id="memory-message" class="message" role="status" hidden></p>
       <p id="memory-empty" class="muted memory-empty" hidden>{{ t('Nothing learned yet. Play a record – VINYL learns every song it recognises for sure.') }}</p>
       <p id="memory-nothing" class="muted memory-empty" hidden>{{ t('No learned song matches this search.') }}</p>

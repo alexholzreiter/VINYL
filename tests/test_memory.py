@@ -325,8 +325,10 @@ def test_memory_api(tmp_path, monkeypatch):
     client = vinyl.app.test_client()
     h = {'X-Vinyl': '1'}
     track_id = learn(history, memory, 'Song A', song(1))
+    history.record(rec.Track('Song B', 'Artist', album='Album'))
     listed = client.get('/api/memory').get_json()
     assert listed['songs'][0]['title'] == 'Song A' and listed['songs'] == memory.songs()
+    assert [s['title'] for s in listed['unlearned']] == ['Song B']      # in the collection, not in the memory
     assert client.get('/api/memory/export', headers=h).status_code == 401
     assert client.delete(f'/api/memory/{track_id}', headers=h).status_code == 401
     client.post('/api/auth/setup', json={'password': 'plattenteller'}, headers=h)
