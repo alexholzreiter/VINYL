@@ -26,6 +26,21 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
   const $ = selector => dialog.querySelector(selector);
   const list = $('#memory-list'), summary = $('#memory-summary'), empty = $('#memory-empty');
   const message = $('#memory-message'), file = $('#memory-file');
+  const search = $('#memory-search'), nothing = $('#memory-nothing');
+  // "a tout le monde" finds "À tout le monde"
+  const plain = text => (text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  function filter() {
+    const words = plain(search.value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const li of list.children) {
+      const hit = words.every(word => li.dataset.search.includes(word));
+      li.hidden = !hit;
+      shown += hit;
+    }
+    nothing.hidden = !list.children.length || shown > 0;
+  }
+  search.addEventListener('input', filter);
 
   function say(text, kind = 'ok') {
     message.textContent = text;
@@ -60,12 +75,15 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
       : '';
     empty.hidden = songs.length > 0;
     $('#memory-export').disabled = songs.length === 0;
+    search.hidden = songs.length < 2;
     list.replaceChildren(...songs.map(row));
+    filter();
   }
 
   function row(song) {
     const li = el('li', 'memory-song');
     li.dataset.complete = String(song.complete);
+    li.dataset.search = plain([song.title, song.artist, song.album].join(' '));
     const art = el('div', 'memory-cover');
     if (song.cover) {
       const img = el('img');
@@ -137,6 +155,7 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
   return {
     open() {
       say('');
+      search.value = '';
       load();
       dialog.showModal();
     },

@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS fingerprints (
     t INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS fingerprints_hash ON fingerprints(hash);
+CREATE INDEX IF NOT EXISTS fingerprints_track ON fingerprints(track_id);
 CREATE TABLE IF NOT EXISTS remembered (
     track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
     length REAL,
@@ -47,7 +48,7 @@ CREATE TABLE IF NOT EXISTS remembered (
     covered REAL
 );
 """
-EXPORT_FORMAT = 'vinyl-memory/1'
+EXPORT_FORMAT = 'vinyl-memory/2'
 # everything a fingerprint depends on: files from another setting can't be matched
 FINGERPRINT = {'rate': RATE, 'n_fft': N_FFT, 'hop': HOP, 'bins': [F_LO, F_HI], 'peak': [PEAK_T, PEAK_F],
                'per_second': PEAKS_PER_SECOND, 'fan_out': FAN_OUT, 'dt': [DT_MIN, DT_MAX]}
@@ -118,6 +119,30 @@ def pcm_from_wav(wav: bytes) -> np.ndarray:
         return pcm_from_bytes(w.readframes(w.getnframes()))
 
 
+# ── export encoding ──────────────────────────────────────────────────────────
+# Sorted by time, a song's prints compress best when split into their parts:
+# time steps (mostly 0–3 frames) and the hash's two frequencies and distance.
+
+def pack(prints: np.ndarray) -> bytes:
+    """(hash, t) rows → compressed bytes: t steps, f1, f2 (uint32/uint16 streams) and dt (uint8)."""
+    prints = prints[np.lexsort((prints[:, 0], prints[:, 1]))].astype(np.int64)
+    h = prints[:, 0]
+    streams = (np.diff(prints[:, 1], prepend=0).astype('<u4'), (h >> 15).astype('<u2'),
+               ((h >> 6) & 511).astype('<u2'), (h & 63).astype('u1'))
+    return zlib.compress(b''.join(a.tobytes() for a in streams), 6)
+
+
+def unpack(raw: bytes) -> np.ndarray:
+    n = len(raw) // 9                    # 4 + 2 + 2 + 1 bytes per print
+    if n * 9 != len(raw):
+        raise ValueError('broken prints')
+    steps = np.frombuffer(raw, '<u4', n, 0).astype(np.int64)
+    f1 = np.frombuffer(raw, '<u2', n, 4 * n).astype(np.int64)
+    f2 = np.frombuffer(raw, '<u2', n, 6 * n).astype(np.int64)
+    dt = np.frombuffer(raw, 'u1', n, 8 * n).astype(np.int64)
+    return np.stack([(f1 << 15) | (f2 << 6) | dt, np.cumsum(steps)], axis=1)
+
+
 # ── storage and matching ─────────────────────────────────────────────────────
 
 class SongMemory:
@@ -135,6 +160,15 @@ class SongMemory:
                 self.db.execute('ALTER TABLE remembered ADD COLUMN covered REAL')
             for (track_id,) in self.db.execute('SELECT track_id FROM remembered WHERE covered IS NULL').fetchall():
                 self._update_covered(track_id)
+            if 'packed' not in columns:           # added later: the song's prints, ready for export
+                self.db.execute('ALTER TABLE remembered ADD COLUMN packed BLOB')
+            for (track_id,) in self.db.execute('SELECT track_id FROM remembered WHERE packed IS NULL').fetchall():
+                self._update_packed(track_id)
+
+    def _update_packed(self, track_id: int):
+        prints = np.array(self.db.execute('SELECT hash, t FROM fingerprints WHERE track_id = ?', (track_id,)).fetchall(),
+                          dtype=np.int64).reshape(-1, 2)
+        self.db.execute('UPDATE remembered SET packed = ? WHERE track_id = ?', (pack(prints), track_id))
 
     def _seconds(self, track_id: int) -> set[int]:
         return {r[0] for r in self.db.execute(
@@ -183,6 +217,7 @@ class SongMemory:
                 self.db.execute('INSERT INTO remembered (track_id, length, learned_at) VALUES (?, ?, ?)',
                                 (track_id, length, time.time()))
             self._update_covered(track_id)
+            self._update_packed(track_id)
         return 'extended' if row else 'learned'
 
     def match(self, prints: list[tuple[int, int]], query_seconds: float | None = None) -> tuple[int, float, int] | None:
@@ -247,13 +282,14 @@ class SongMemory:
 
     # ── export / import: a backup, or a record package to share ──────────────
     def export(self) -> dict:
+        with self.lock:      # packed when learned: no need to read 100 000s of prints now
+            packed = dict(self.db.execute('SELECT track_id, packed FROM remembered').fetchall())
         songs, covers = [], {}
         for song in self.songs():
-            with self.lock:
-                prints = np.array(self.db.execute('SELECT hash, t FROM fingerprints WHERE track_id = ? ORDER BY t',
-                                                  (song['id'],)).fetchall(), dtype='<u4').reshape(-1, 2)
+            if not packed.get(song['id']):
+                continue
             songs.append({k: song[k] for k in ('title', 'artist', 'album', 'year', 'length', 'learned_at')}
-                         | {'prints': base64.b64encode(zlib.compress(prints.tobytes(), 9)).decode()})
+                         | {'prints': base64.b64encode(packed[song['id']]).decode()})
             if song['cover'] and song['album_id'] not in covers:
                 image = self.history.cover(song['album_id'])
                 if image:
@@ -264,7 +300,7 @@ class SongMemory:
 
     def import_(self, data: dict) -> dict:
         """Learn the songs of an export; songs known already are completed where the file knows more."""
-        if not isinstance(data, dict) or data.get('format') != EXPORT_FORMAT:
+        if not isinstance(data, dict) or data.get('format') not in (EXPORT_FORMAT, 'vinyl-memory/1'):
             raise ValueError('Keine VINYL-Gedächtnis-Datei')
         if data.get('fingerprint') != FINGERPRINT:
             raise ValueError('Die Datei stammt von einer VINYL-Version mit anderen Fingerabdrücken')
@@ -279,7 +315,7 @@ class SongMemory:
             try:
                 title, artist, album = str(song['title']), str(song['artist']), str(song.get('album') or '')
                 raw = zlib.decompress(base64.b64decode(song['prints']))
-                prints = np.frombuffer(raw, dtype='<u4').reshape(-1, 2)
+                prints = unpack(raw) if data['format'] == EXPORT_FORMAT else np.frombuffer(raw, dtype='<u4').reshape(-1, 2)
                 length = float(song['length']) if song.get('length') else None
             except (KeyError, TypeError, ValueError, zlib.error):
                 result['skipped'] += 1

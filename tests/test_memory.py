@@ -336,3 +336,21 @@ def test_memory_api(tmp_path, monkeypatch):
     assert memory.songs() == []
     assert client.post('/api/memory/import', json=exported.get_json(), headers=h).get_json()['learned'] == 1
     assert client.post('/api/memory/import', json={'x': 1}, headers=h).status_code == 400
+
+
+def test_packing_keeps_every_print():
+    prints = np.array(mem.hashes(song(5, 30)), dtype=np.int64)
+    import zlib
+    back = mem.unpack(zlib.decompress(mem.pack(prints)))
+    assert sorted(map(tuple, back.tolist())) == sorted(map(tuple, prints.tolist()))
+
+
+def test_files_of_the_first_export_format_still_import(tmp_path):
+    import base64, zlib
+    history = History(tmp_path)
+    m = mem.SongMemory(history)
+    prints = np.array(mem.hashes(song(6, 30)), dtype='<u4')
+    old = {'format': 'vinyl-memory/1', 'fingerprint': mem.FINGERPRINT, 'covers': [],
+           'songs': [{'title': 'Old', 'artist': 'A', 'album': 'B', 'length': 30,
+                      'prints': base64.b64encode(zlib.compress(prints.tobytes())).decode()}]}
+    assert m.import_(old)['learned'] == 1

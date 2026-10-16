@@ -178,8 +178,11 @@
           <input id="memory-file" type="file" accept="application/json,.json" hidden>
         </div>
       </div>
+      <input id="memory-search" class="cf-input memory-search" type="search" placeholder="Titel, Künstler oder Platte suchen …"
+             aria-label="Gelernte Songs durchsuchen" autocomplete="off">
       <p id="memory-message" class="message" role="status" hidden></p>
       <p id="memory-empty" class="muted memory-empty" hidden>Noch nichts gelernt. Spiel eine Platte, VINYL lernt jeden sicher erkannten Song mit.</p>
+      <p id="memory-nothing" class="muted memory-empty" hidden>Kein gelernter Song passt zu dieser Suche.</p>
       <ol id="memory-list" class="memory-list"></ol>
     </div>
   </dialog>
