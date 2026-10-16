@@ -200,7 +200,7 @@ class SettingsStore:
 
     def set_password(self, password: str):
         if len(password) < 6:
-            raise ValueError('Das Passwort braucht mindestens 6 Zeichen.')
+            raise ValueError('The password needs at least 6 characters.')
         with self.lock:
             self._fresh()
             self.data['admin_hash'] = generate_password_hash(password)
@@ -214,7 +214,7 @@ class SettingsStore:
             self._fresh()
             self._failed_logins = [t for t in self._failed_logins if now - t < 300]
             if len(self._failed_logins) >= 5:
-                raise PermissionError('Zu viele Fehlversuche. Bitte in ein paar Minuten erneut probieren.')
+                raise PermissionError('Too many failed attempts. Please try again in a few minutes.')
             ok = self.has_password and check_password_hash(self.data['admin_hash'], password)
             if not ok:
                 self._failed_logins.append(now)

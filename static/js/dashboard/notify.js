@@ -1,5 +1,6 @@
 // Side-end alerts: an in-page banner always, plus an optional gong and system notification.
 // Preferences are per device (localStorage), since they're about this browser.
+import { t } from '../i18n.js';
 
 const KEY = 'vinyl.notify';
 
@@ -55,8 +56,9 @@ export function announceSideEnd(lastTrack) {
   const prefs = loadNotifyPrefs();
   if (prefs.sound) gong();
   if (prefs.system && systemNotificationsAvailable() && Notification.permission === 'granted') {
-    new Notification('Seite zu Ende', {
-      body: lastTrack ? `Zuletzt: ${lastTrack.artist} – ${lastTrack.title}. Zeit zum Umdrehen.` : 'Zeit zum Umdrehen.',
+    new Notification(t('Side ended'), {
+      body: lastTrack ? t('Last: {artist} – {title}. Time to turn the record over.', { artist: lastTrack.artist, title: lastTrack.title })
+                      : t('Time to turn the record over.'),
       tag: 'vinyl-side-end',
     });
   }

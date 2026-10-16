@@ -5,6 +5,7 @@ import { announceSideEnd } from './dashboard/notify.js';
 import { createCollection } from './dashboard/collection.js';
 import { createMemoryPanel } from './dashboard/memory.js';
 import { ask } from './dashboard/dialogs.js';
+import { t, locale } from './i18n.js';
 
 const $ = sel => document.querySelector(sel);
 
@@ -14,7 +15,7 @@ const playerStatus = $('#player-status');
 let turntable = null;
 const stage = $('#stage');
 let source = 'starting';   // what the real turntable does, as heard by the Pi
-let flipped = false;       // "Platte gewendet" clicked; the Pi may still hear the run-out for a moment
+let flipped = false;       // "Record turned over" clicked; the Pi may still hear the run-out for a moment
 let runoutRpm = null;      // set when the side end was heard in the run-out groove (not an auto-return)
 
 /**
@@ -30,12 +31,12 @@ function syncTurntable() {
   turntable?.setMode({ music: 'play', paused: 'stop', side_end: sideEnd }[real] ?? 'play');
 }
 
-const messages = { loading: 'Verbinde …', playing: 'Live verbunden', paused: 'Bereit', error: 'Fehler' };
+const messages = { loading: t('Connecting …'), playing: t('Live, connected'), paused: t('Ready'), error: t('Error') };
 const player = createPlayer($('#audio'), {
   onState(state, detail) {
     document.body.dataset.player = state;
     playButton.setAttribute('aria-pressed', String(state === 'playing' || state === 'loading'));
-    playButton.setAttribute('aria-label', state === 'playing' ? 'Stream pausieren' : 'Stream abspielen');
+    playButton.setAttribute('aria-label', state === 'playing' ? t('Pause the stream') : t('Play the stream'));
     playerStatus.textContent = state === 'error' ? `${messages.error}: ${detail}` : detail ? `${detail} …` : messages[state];
     syncTurntable();
   },
@@ -54,6 +55,9 @@ let lastFrame = performance.now();
   requestAnimationFrame(animateMeters);
 })(lastFrame);
 
+/** Recognition sources as shown: the server's internal names, translated. */
+const providerName = name => ({ 'Gedächtnis': t('memory'), 'Titelliste': t('track list') })[name] ?? name;
+
 // ── status & now playing ─────────────────────────────────────────────────────
 const badge = $('#on-air');
 const recognitionChip = $('#recognition');
@@ -64,10 +68,10 @@ const label = { subtitle: null, image: null };
 let coverUrl = null;
 
 const idleText = {
-  paused: 'Erkennung pausiert – Plattenspieler steht',
-  side_end: 'Erkennung pausiert – Seite zu Ende',
-  offline: 'Erkennung wartet auf den Stream',
-  starting: 'Erkennung startet …',
+  paused: t('Recognition paused – turntable stopped'),
+  side_end: t('Recognition paused – side ended'),
+  offline: t('Recognition waits for the stream'),
+  starting: t('Recognition starting …'),
 };
 const sideEndBanner = $('#side-end');
 $('#side-end-later').addEventListener('click', () => { sideEndBanner.hidden = true; });
@@ -120,7 +124,7 @@ startStatusPolling({
     checkVersion(s?.version);
     const live = Boolean(s?.stream);
     badge.dataset.live = s ? live : 'error';
-    badge.lastChild.textContent = s ? (live ? 'On Air' : 'Offline') : 'Keine Verbindung';
+    badge.lastChild.textContent = s ? (live ? 'On Air' : 'Offline') : t('No connection');
 
     const r = s?.recognition, track = r?.track;
     const playing = (s?.turntable?.source ?? 'music') === 'music';
@@ -128,11 +132,11 @@ startStatusPolling({
     const newSong = Boolean(track && !track.current && playing);
     const describe = t => [t.artist, t.album, t.year].filter(Boolean).join(' · ');
     if (newSong) {
-      $('#now-title').textContent = r.state === 'identifying' ? 'Titel wird erkannt …' : 'Neuer Titel';
-      $('#now-meta').textContent = `Zuletzt erkannt: ${track.title} · ${track.artist}`;
+      $('#now-title').textContent = r.state === 'identifying' ? t('Recognising the song …') : t('New song');
+      $('#now-meta').textContent = t('Last recognised: {title} · {artist}', { title: track.title, artist: track.artist });
     } else {
-      $('#now-title').textContent = track?.title || s?.title || (live ? 'Live vom Plattenspieler' : 'Gerade läuft nichts');
-      $('#now-meta').textContent = track ? (track.current ? describe(track) : `Zuletzt gespielt · ${describe(track)}`) : '';
+      $('#now-title').textContent = track?.title || s?.title || (live ? t('Live from the turntable') : t('Nothing playing right now'));
+      $('#now-meta').textContent = track ? (track.current ? describe(track) : t('Last played · {details}', { details: describe(track) })) : '';
     }
     coverWrap.classList.toggle('is-stale', newSong);
     showCover(track?.cover ?? null);   // the record on the platter is most likely still the same album
@@ -143,7 +147,7 @@ startStatusPolling({
     }
     // music-video caption during the camera tour
     $('#caption-artist').textContent = track?.artist ?? s?.station ?? '';
-    $('#caption-title').textContent = (newSong ? track.album : track?.title) ?? (live ? 'Live vom Plattenspieler' : '');
+    $('#caption-title').textContent = (newSong ? track.album : track?.title) ?? (live ? t('Live from the turntable') : '');
     $('#caption').classList.toggle('show', Boolean(track || live));
 
     const previous = source;
@@ -155,30 +159,31 @@ startStatusPolling({
       syncTurntable();
       if (source === 'side_end') {
         const how = runoutRpm
-          ? `Die Nadel dreht in der Auslaufrille (${runoutRpm === 45 ? '45' : '33⅓'}).`
-          : 'Der Tonarm ist am Ende der Seite zurückgefahren.';
+          ? t('The stylus is circling in the run-out groove ({rpm}).', { rpm: runoutRpm === 45 ? '45' : '33⅓' })
+          : t('The tonearm has returned at the end of the side.');
         $('#side-end-text').textContent = track
-          ? `Zuletzt lief „${track.title}“ von ${track.artist}. ${how}`
-          : `${how} Zeit zum Umdrehen.`;
+          ? t('Last song: “{title}” by {artist}. {how}', { title: track.title, artist: track.artist, how })
+          : t('{how} Time to turn the record over.', { how });
         sideEndBanner.hidden = false;
         if (previous !== 'starting') announceSideEnd(track);
       } else {
         sideEndBanner.hidden = true;
       }
     }
-    document.title = source === 'side_end' && !flipped ? '● Seite zu Ende · VINYL' : `VINYL · ${s?.station ?? ''}`;
+    document.title = source === 'side_end' && !flipped ? `● ${t('Side ended')} · VINYL` : `VINYL · ${s?.station ?? ''}`;
 
     const state = r && r.state !== 'off' ? (r.error ? 'error' : r.state) : null;
     recognitionChip.hidden = !state;
     if (state) {
       recognitionChip.dataset.state = state === 'idle' ? 'paused' : state;
       recognitionChip.textContent =
-        state === 'error' ? `Titelerkennung: ${r.error}`
-        : state === 'identifying' ? 'Erkenne Titel …'
-        : state === 'idle' ? idleText[flipped ? 'paused' : source] ?? 'Erkennung pausiert'
-        : newSong ? 'Neuer Titel – noch nicht erkannt'
-        : track?.current ? (track.provider === 'Gedächtnis' ? 'Erkannt ohne Online-Dienst – kostenlos' : `Erkannt über ${track.provider}`)
-        : 'Erkennung hört mit';
+        state === 'error' ? t('Song recognition: {error}', { error: t(r.error) })
+        : state === 'identifying' ? t('Recognising …')
+        : state === 'idle' ? idleText[flipped ? 'paused' : source] ?? t('Recognition paused')
+        : newSong ? t('New song – not recognised yet')
+        : track?.current ? (track.provider === 'Gedächtnis' ? t('Recognised without an online service – free')
+                                                            : t('Recognised by {service}', { service: providerName(track.provider) }))
+        : t('Recognition is listening');
     }
     showMemory(r?.memory, track, newSong);
 
@@ -216,17 +221,17 @@ function showMemory(memory, track, newSong) {
   const percent = share => `${Math.round((share ?? 0) * 100)} %`;
   memoryText.textContent = {
     learned: learned?.extended
-      ? `Ergänzt: „${learned.title}“ – jetzt ${percent(learned.share)} gelernt`
-      : (learned?.share ?? 1) < 0.85 ? `Teilweise gelernt: „${learned?.title}“ (${percent(learned.share)}) – den Rest beim nächsten Mal`
-      : `Gelernt: „${learned?.title}“ – beim nächsten Mal erkennt VINYL den Song selbst`,
-    local: memory?.state === 'partial' ? `Aus dem eigenen Gedächtnis – lernt den Rest (${percent(memory.share)} bekannt)`
-      : 'Aus dem eigenen Gedächtnis',
-    learning: 'Lernt diesen Song …',
-    partial: `Teilweise gelernt (${percent(memory?.share)}) – lernt den Rest`,
-    known: track?.provider === 'Titelliste' ? 'Gelernt – kam diesmal über die Titelliste, auch kostenlos'
-      : 'Gelernt – diesmal noch online erkannt',
+      ? t('Completed: “{title}” – now {percent} learned', { title: learned.title, percent: percent(learned.share) })
+      : (learned?.share ?? 1) < 0.85 ? t('Partly learned: “{title}” ({percent}) – the rest next time', { title: learned?.title, percent: percent(learned.share) })
+      : t('Learned: “{title}” – next time VINYL recognises it by itself', { title: learned?.title }),
+    local: memory?.state === 'partial' ? t('From its own memory – learning the rest ({percent} known)', { percent: percent(memory.share) })
+      : t('From its own memory'),
+    learning: t('Learning this song …'),
+    partial: t('Partly learned ({percent}) – learning the rest', { percent: percent(memory?.share) }),
+    known: track?.provider === 'Titelliste' ? t('Learned – came from the track list this time, also free')
+      : t('Learned – recognised online this time'),
   }[state];
-  memoryBadge.title = `${memory?.songs ?? 0} Songs im Gedächtnis`;
+  memoryBadge.title = t('{n} songs in memory', { n: memory?.songs ?? 0 });
 }
 
 // ── fullscreen: only the stage, title included ──────────────────────────────
@@ -238,8 +243,8 @@ let idleTimer = 0;
 function setFullscreenState(on) {
   stage.dataset.fullscreen = on;
   fullscreenButton.setAttribute('aria-pressed', String(on));
-  fullscreenButton.setAttribute('aria-label', on ? 'Vollbild beenden' : 'Vollbild');
-  fullscreenButton.title = on ? 'Vollbild beenden (Esc)' : 'Vollbild (F)';
+  fullscreenButton.setAttribute('aria-label', on ? t('Leave full screen') : t('Full screen'));
+  fullscreenButton.title = on ? t('Leave full screen (Esc)') : t('Full screen (F)');
   if (on) stage.focus({ preventScroll: true });
   wake();
 }
@@ -308,8 +313,8 @@ $('#open-settings').addEventListener('click', e => {
   openSettings();
 });
 const closeSettings = async () => {
-  if (settingsUi?.isDirty() && !await ask('Ungespeicherte Änderungen verwerfen?',
-    'Du hast Einstellungen geändert, aber noch nicht gespeichert.', { ok: 'Verwerfen', cancel: 'Weiter bearbeiten', danger: true })) return false;
+  if (settingsUi?.isDirty() && !await ask(t('Discard unsaved changes?'),
+    t('You changed settings but have not saved them yet.'), { ok: t('Discard'), cancel: t('Keep editing'), danger: true })) return false;
   settingsUi?.discard();
   settingsDialog.close();
   return true;
@@ -343,7 +348,7 @@ function showHelpStep(step) {
   helpSteps.forEach((node, i) => { node.hidden = i !== helpStep; });
   helpDots.forEach((dot, i) => dot.classList.toggle('on', i === helpStep));
   $('#help-back').hidden = helpStep === 0;
-  $('#help-next').textContent = helpStep === helpSteps.length - 1 ? 'Los geht’s' : 'Weiter';
+  $('#help-next').textContent = helpStep === helpSteps.length - 1 ? t('Let’s go') : t('Next');
 }
 function openHelp() {
   showHelpStep(0);
@@ -370,7 +375,7 @@ if (!welcomed) setTimeout(() => { if (!document.querySelector('dialog[open]')) o
 // ── clock ────────────────────────────────────────────────────────────────────
 const clock = $('#clock');
 const tickClock = () => {
-  clock.textContent = new Date().toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  clock.textContent = new Date().toLocaleString(locale, { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 tickClock();
 setInterval(tickClock, 10000);
@@ -385,7 +390,7 @@ import('./turntable/index.js')
       onTourChange: touring => {
         stage.dataset.tour = touring;
         tourButton.setAttribute('aria-pressed', String(touring));
-        tourButton.textContent = touring ? 'Fahrt beenden' : 'Kamerafahrt';
+        tourButton.textContent = touring ? t('End tour') : t('Camera tour');
         if (touring) stage.focus({ preventScroll: true });   // so Escape ends it
       },
     });
@@ -404,5 +409,5 @@ import('./turntable/index.js')
   .catch(err => {
     console.error(err);
     stage.dataset.ready = 'failed';
-    $('#stage-message').textContent = '3D-Ansicht nicht verfügbar – der Stream funktioniert trotzdem.';
+    $('#stage-message').textContent = t('3D view not available – the stream still works.');
   });

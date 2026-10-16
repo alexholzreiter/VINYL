@@ -62,7 +62,7 @@ Drag, press <kbd>Esc</kbd> or hit "Nahansicht" to take the camera back.
 <img src="docs/images/collection.jpg" alt="Coverflow of played records with play counts, favourite song and top tracks, next to the status card" width="100%">
 
 Browse with the arrows, the keyboard, a sideways swipe or by clicking a sleeve.
-The record on the platter is marked "läuft gerade" and moves to the centre.
+The record on the platter is marked "playing now" and moves to the centre.
 Remasters, deluxe editions and co-artist credits count as the same record.
 "Bearbeiten" merges two records or moves single songs to another record;
 misidentified records can be removed.
@@ -75,6 +75,13 @@ misidentified records can be removed.
     <td width="32%"><img src="docs/images/mobile.jpg" alt="VINYL on a phone"></td>
   </tr>
 </table>
+
+## Languages
+
+The dashboard speaks English and German. It follows the browser's language; under
+*Settings → General → Language* each browser can pick one for good. Translations live in
+`translations/<language>.json`, with the English text as the key – adding a language is
+one JSON file (`tests/test_i18n.py` checks that every text has a translation).
 
 ## How it works
 

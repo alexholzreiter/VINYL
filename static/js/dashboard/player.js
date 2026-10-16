@@ -1,5 +1,6 @@
 // Live stream player. Analysis is tapped before the volume stage, so the VU
 // meters show the stream level, not how loud the listener has turned it.
+import { t } from '../i18n.js';
 
 export function createPlayer(audio, { onState } = {}) {
   let context, gain, analysers, buffers;
@@ -82,19 +83,19 @@ export function createPlayer(audio, { onState } = {}) {
     showTimer = setTimeout(() => emit('loading'), 1500);
     clearTimeout(stallTimer);
     // buffering for more than a few seconds on a live stream means the connection is gone
-    stallTimer = setTimeout(() => reconnectSoon('Verbindung wird wiederhergestellt'), 8000);
+    stallTimer = setTimeout(() => reconnectSoon(t('Reconnecting')), 8000);
   };
   audio.addEventListener('waiting', stalled);
   audio.addEventListener('stalled', stalled);
   audio.addEventListener('pause', () => { if (!wanted) emit('paused'); });
-  audio.addEventListener('ended', () => reconnectSoon('Stream beendet – verbinde neu'));
-  audio.addEventListener('error', () => { if (wanted) reconnectSoon('Stream nicht erreichbar – verbinde neu'); });
+  audio.addEventListener('ended', () => reconnectSoon(t('Stream ended – reconnecting')));
+  audio.addEventListener('error', () => { if (wanted) reconnectSoon(t('Stream not reachable – reconnecting')); });
   // last resort: the clock stops moving although we should be playing
   setInterval(() => {
     if (!wanted || retryTimer || audio.paused) return;
     if (audio.currentTime !== lastTime) { lastTime = audio.currentTime; stuckSince = 0; return; }
     stuckSince ||= Date.now();
-    if (Date.now() - stuckSince > 12000) { stuckSince = 0; reconnectSoon('Verbindung wird wiederhergestellt'); }
+    if (Date.now() - stuckSince > 12000) { stuckSince = 0; reconnectSoon(t('Reconnecting')); }
   }, 3000);
 
   return {

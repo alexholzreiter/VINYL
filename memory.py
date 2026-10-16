@@ -301,9 +301,9 @@ class SongMemory:
     def import_(self, data: dict) -> dict:
         """Learn the songs of an export; songs known already are completed where the file knows more."""
         if not isinstance(data, dict) or data.get('format') not in (EXPORT_FORMAT, 'vinyl-memory/1'):
-            raise ValueError('Keine VINYL-Gedächtnis-Datei')
+            raise ValueError('Not a VINYL memory file')
         if data.get('fingerprint') != FINGERPRINT:
-            raise ValueError('Die Datei stammt von einer VINYL-Version mit anderen Fingerabdrücken')
+            raise ValueError('The file comes from a VINYL version with different fingerprints')
         covers = {}
         for c in data.get('covers') or []:
             try:

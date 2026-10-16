@@ -426,7 +426,7 @@ def test_listener_survives_errors_and_reports_them():
                                      providers=[FakeProvider('p', error=rec.ProviderError('quota exceeded'))])
     listener._identify(b'', elapsed=None)
     snap = listener.snapshot()['recognition']
-    assert 'Alle' in snap['error']
+    assert 'All' in snap['error']
     assert snap['providers'][0]['error'] == 'quota exceeded'
     assert listener.identifying is False
 

@@ -16,6 +16,7 @@ from history import History
 from recognition import USER_AGENT, TurntableListener, build_providers, cover_candidates, download_cover
 from tracklist import fetch_plan
 from settings import SettingsStore, default_path
+import i18n
 
 ICECAST_URL = os.environ.get('VINYL_ICECAST_URL', 'http://127.0.0.1:8000').rstrip('/')
 MOUNT = '/' + os.environ.get('VINYL_MOUNT', '/rapi.mp3').lstrip('/')
@@ -76,8 +77,21 @@ app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024    # memory imports
 
 
 @app.context_processor
-def version_info():
-    return {'vinyl_version': VERSION, 'vinyl_built': BUILT}
+def page_context():
+    lang = current_language()
+    return {'vinyl_version': VERSION, 'vinyl_built': BUILT, 'lang': lang,
+            't': lambda text, **values: i18n.translate(text, lang, **values),
+            # the table the scripts need (empty for English, the source language)
+            'i18n_table': i18n.TABLES.get(lang, {}) if lang != i18n.DEFAULT else {}}
+
+
+def current_language() -> str:
+    return i18n.pick(request.cookies.get(i18n.COOKIE), request.headers.get('Accept-Language'))
+
+
+def tr(text: str, **values) -> str:
+    """A message for this request's visitor, in their language."""
+    return i18n.translate(text, current_language(), **values)
 app.secret_key = store.secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict')
 
@@ -354,7 +368,7 @@ def forget_song(track_id: int):
 def export_memory():
     require_admin()
     need_memory()
-    name = f'vinyl-gedaechtnis-{datetime.now():%Y-%m-%d}.json'
+    name = f'vinyl-memory-{datetime.now():%Y-%m-%d}.json'
     return Response(json.dumps(memory.export(), separators=(',', ':')), content_type='application/json',
                     headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
@@ -366,7 +380,7 @@ def import_memory():
     try:
         result = memory.import_(request.get_json(force=True, silent=True))
     except ValueError as err:
-        return jsonify(error=str(err)), 400
+        return jsonify(error=tr(str(err))), 400
     listener.forget_memory_cache()
     return jsonify(result)
 
@@ -422,7 +436,7 @@ def put_settings():
     try:
         store.update(request.get_json(force=True) or {})
     except (ValueError, TypeError) as err:
-        return jsonify(error=str(err)), 400
+        return jsonify(error=tr(str(err))), 400
     apply_settings()
     return get_settings()
 
@@ -432,11 +446,11 @@ def auth_setup():
     if not same_origin():
         abort(403)
     if store.has_password:
-        return jsonify(error='Es gibt bereits ein Passwort.'), 409
+        return jsonify(error=tr('There already is a password.')), 409
     try:
         store.set_password((request.get_json(force=True) or {}).get('password', ''))
     except ValueError as err:
-        return jsonify(error=str(err)), 400
+        return jsonify(error=tr(str(err))), 400
     app.secret_key = store.secret_key()
     session.clear()
     session['admin'] = True
@@ -450,9 +464,9 @@ def auth_login():
     try:
         ok = store.check_password((request.get_json(force=True) or {}).get('password', ''))
     except PermissionError as err:
-        return jsonify(error=str(err)), 429
+        return jsonify(error=tr(str(err))), 429
     if not ok:
-        return jsonify(error='Falsches Passwort.'), 401
+        return jsonify(error=tr('Wrong password.')), 401
     session.clear()
     session['admin'] = True
     return get_settings()
@@ -471,11 +485,11 @@ def auth_password():
     require_admin()
     data = request.get_json(force=True) or {}
     if not store.check_password(data.get('current', '')):
-        return jsonify(error='Das aktuelle Passwort stimmt nicht.'), 401
+        return jsonify(error=tr('The current password is wrong.')), 401
     try:
         store.set_password(data.get('new', ''))
     except ValueError as err:
-        return jsonify(error=str(err)), 400
+        return jsonify(error=tr(str(err))), 400
     app.secret_key = store.secret_key()
     session.clear()
     session['admin'] = True
@@ -491,7 +505,7 @@ def audio_proxy():
         upstream = requests.get(ICECAST_URL + MOUNT, stream=True, timeout=(3, 15))
         upstream.raise_for_status()
     except requests.RequestException:
-        return Response('Icecast nicht erreichbar', status=502)
+        return Response('Icecast not reachable', status=502)
 
     def chunks():
         try:

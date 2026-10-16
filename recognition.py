@@ -271,7 +271,7 @@ class AuddProvider(Provider):
             error = payload.get('error', {})
             # 900–904: token missing/invalid, 901/902: limit reached
             fatal = str(error.get('error_code', '')).startswith('90')
-            raise ProviderError(error.get('error_message', 'AudD-Fehler'), fatal=fatal)
+            raise ProviderError(error.get('error_message', 'AudD error'), fatal=fatal)
         result = payload.get('result')
         if not result:
             return None
@@ -335,7 +335,7 @@ class AcrCloudProvider(Provider):
             return None
         if code != 0:
             # 3001 missing key, 3003 limit exceeded, 3014 invalid signature, 3015 quota
-            raise ProviderError(status.get('msg', 'ACRCloud-Fehler'), fatal=str(code).startswith('30'))
+            raise ProviderError(status.get('msg', 'ACRCloud error'), fatal=str(code).startswith('30'))
         music = (payload.get('metadata', {}).get('music') or [None])[0]
         if not music:
             return None
@@ -373,7 +373,7 @@ class AcoustidProvider(Provider):
 
     def fingerprint(self, wav: bytes) -> str:
         if not self.fpcalc:
-            raise ProviderError('fpcalc fehlt (Paket libchromaprint-tools)', fatal=True)
+            raise ProviderError('fpcalc is missing (package libchromaprint-tools)', fatal=True)
         with tempfile.NamedTemporaryFile(suffix='.wav') as f:
             f.write(wav)
             f.flush()
@@ -384,7 +384,7 @@ class AcoustidProvider(Provider):
         try:
             return json.loads(out.stdout)['fingerprint']
         except (ValueError, KeyError):
-            raise ProviderError(f'fpcalc konnte den Ausschnitt nicht lesen: {out.stderr.strip()[:120]}')
+            raise ProviderError(f'fpcalc could not read the snippet: {out.stderr.strip()[:120]}')
 
     def identify(self, wav: bytes) -> Track | None:
         fingerprint = self.fingerprint(wav)
@@ -409,7 +409,7 @@ class AcoustidProvider(Provider):
         if payload.get('status') != 'ok':
             error = payload.get('error', {})
             # code 4: invalid API key
-            raise ProviderError(error.get('message', 'AcoustID-Fehler'), fatal=error.get('code') == 4)
+            raise ProviderError(error.get('message', 'AcoustID error'), fatal=error.get('code') == 4)
         for result in sorted(payload.get('results', []), key=lambda r: -r.get('score', 0)):
             if result.get('score', 0) < min_score:
                 break
@@ -524,7 +524,7 @@ class ProviderChain:
                 return track
             log.info('%s: no match', provider.label)
         if failures and failures == len(self.providers):
-            raise ProviderError('Alle Erkennungsdienste melden Fehler')
+            raise ProviderError('All recognition services report errors')
         return None
 
     def _fail(self, provider: Provider, message: str, fatal: bool):
@@ -936,7 +936,7 @@ class TurntableListener:
     def start(self):
         if not self.ffmpeg:
             log.error('ffmpeg not found; pause, side-end and track recognition are unavailable')
-            self._set(source='offline', error='ffmpeg nicht gefunden')
+            self._set(source='offline', error='ffmpeg not found')
             return
         threading.Thread(target=self._run, name='vinyl-listener', daemon=True).start()
 

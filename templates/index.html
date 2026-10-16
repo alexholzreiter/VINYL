@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,7 @@
   <title>VINYL · {{ station }}</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <script type="application/json" id="i18n">{{ i18n_table|tojson }}</script>
   <script type="importmap">
     { "imports": { "three": "{{ url_for('static', filename='vendor/three/three.module.min.js') }}" } }
   </script>
@@ -16,19 +17,19 @@
   <header class="masthead">
     <div class="brand">
       <span class="wordmark">VINYL</span>
-      <span class="tagline">Live vom Plattenspieler</span>
+      <span class="tagline">{{ t('Live from the turntable') }}</span>
     </div>
     <div class="masthead-right">
-      <div id="on-air" class="on-air" data-live="unknown" role="status"><i aria-hidden="true"></i><span>Verbinde …</span></div>
+      <div id="on-air" class="on-air" data-live="unknown" role="status"><i aria-hidden="true"></i><span>{{ t('Connecting …') }}</span></div>
       <time id="clock" class="clock"></time>
       <span class="masthead-buttons">
-      <button id="open-help" class="ghost-button icon-link" type="button" aria-label="Hilfe und erste Schritte" title="Hilfe">
+      <button id="open-help" class="ghost-button icon-link" type="button" aria-label="{{ t('Help and first steps') }}" title="{{ t('Help') }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/></svg>
       </button>
-      <button id="open-memory" class="ghost-button icon-link" type="button" aria-label="Gedächtnis: gelernte Songs" title="Gedächtnis">
+      <button id="open-memory" class="ghost-button icon-link" type="button" aria-label="{{ t('Memory: learned songs') }}" title="{{ t('Memory') }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 4.2a3 3 0 0 0-5 2.3 3.1 3.1 0 0 0-1.4 5.2 3.1 3.1 0 0 0 1.6 4.9 3 3 0 0 0 4.8 2.9zM14.4 4.2a3 3 0 0 1 5 2.3 3.1 3.1 0 0 1 1.4 5.2 3.1 3.1 0 0 1-1.6 4.9 3 3 0 0 1-4.8 2.9zM9.6 9.2H7.8M14.4 9.2h1.8M9.6 14H7M14.4 14H17"/></svg>
       </button>
-      <a id="open-settings" class="ghost-button icon-link" href="{{ url_for('settings_page') }}" aria-label="Einstellungen" title="Einstellungen">
+      <a id="open-settings" class="ghost-button icon-link" href="{{ url_for('settings_page') }}" aria-label="{{ t('Settings') }}" title="{{ t('Settings') }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </a>
       </span>
@@ -38,61 +39,61 @@
   <main class="page">
     <section id="side-end" class="side-end" role="alert" hidden>
       <div>
-        <strong>Seite zu Ende</strong>
+        <strong>{{ t('Side ended') }}</strong>
         <p id="side-end-text"></p>
       </div>
       <div class="side-end-actions">
-        <button id="side-end-later" class="ghost-button" type="button">Später</button>
-        <button id="side-end-flip" class="primary-button" type="button">Platte gewendet</button>
+        <button id="side-end-later" class="ghost-button" type="button">{{ t('Later') }}</button>
+        <button id="side-end-flip" class="primary-button" type="button">{{ t('Record turned over') }}</button>
       </div>
     </section>
     <section class="hero">
       <div id="stage" class="stage" tabindex="0" role="application"
-           aria-label="3D-Plattenspieler. Ziehen oder Pfeiltasten zum Drehen, Leertaste zum Abspielen.">
+           aria-label="{{ t('3D turntable. Drag or use the arrow keys to turn it, space to play.') }}">
         <div class="stage-chrome stage-top">
           <span>Direct Drive · 33⅓</span>
           <span class="stage-buttons">
-            <button id="tour" class="ghost-button" type="button" aria-pressed="false">Kamerafahrt</button>
-            <button id="closeup" class="ghost-button" type="button">Nahansicht</button>
-            <button id="fullscreen" class="ghost-button icon-link" type="button" aria-pressed="false" aria-label="Vollbild" title="Vollbild (F)">
+            <button id="tour" class="ghost-button" type="button" aria-pressed="false">{{ t('Camera tour') }}</button>
+            <button id="closeup" class="ghost-button" type="button">{{ t('Close-up') }}</button>
+            <button id="fullscreen" class="ghost-button icon-link" type="button" aria-pressed="false" aria-label="{{ t('Full screen') }}" title="{{ t('Full screen (F)') }}">
               <svg class="icon-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
               <svg class="icon-shrink" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
             </button>
           </span>
         </div>
-        <p id="stage-message" class="stage-message">Plattenspieler wird aufgebaut …</p>
+        <p id="stage-message" class="stage-message">{{ t('Setting up the turntable …') }}</p>
         <div class="letterbox" aria-hidden="true"></div>
         <div id="caption" class="caption" aria-hidden="true">
           <span id="caption-artist"></span>
           <strong id="caption-title"></strong>
         </div>
         <div class="stage-chrome stage-bottom">
-          <span class="hint">Ziehen zum Drehen · Doppelklick für Nahansicht · Start-Taste antippen</span>
+          <span class="hint">{{ t('Drag to turn · double-click for a close-up · tap the start button') }}</span>
         </div>
       </div>
 
       <aside class="side">
         <section class="card now-playing" aria-labelledby="np-heading">
-          <h2 id="np-heading" class="eyebrow">Jetzt läuft</h2>
+          <h2 id="np-heading" class="eyebrow">{{ t('Now playing') }}</h2>
           <div class="track">
             <div class="cover" id="np-cover-wrap" hidden><img id="np-cover" alt=""></div>
             <div class="track-text">
               <p class="station" data-field="station">{{ station }}</p>
-              <p id="now-title" class="now-title">Verbinde …</p>
+              <p id="now-title" class="now-title">{{ t('Connecting …') }}</p>
               <p id="now-meta" class="now-meta"></p>
             </div>
           </div>
           <p id="recognition" class="recognition" hidden></p>
           <p id="memory" class="memory" hidden><svg class="brain" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 4.2a3 3 0 0 0-5 2.3 3.1 3.1 0 0 0-1.4 5.2 3.1 3.1 0 0 0 1.6 4.9 3 3 0 0 0 4.8 2.9zM14.4 4.2a3 3 0 0 1 5 2.3 3.1 3.1 0 0 1 1.4 5.2 3.1 3.1 0 0 1-1.6 4.9 3 3 0 0 1-4.8 2.9zM9.6 9.2H7.8M14.4 9.2h1.8M9.6 14H7M14.4 14H17"/></svg><span id="memory-text"></span></p>
           <div class="transport">
-            <button id="play" class="play-button" type="button" aria-pressed="false" aria-label="Stream abspielen">
+            <button id="play" class="play-button" type="button" aria-pressed="false" aria-label="{{ t('Play the stream') }}">
               <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
               <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
             </button>
             <div class="transport-meta">
-              <span id="player-status" class="muted" aria-live="polite">Bereit</span>
+              <span id="player-status" class="muted" aria-live="polite">{{ t('Ready') }}</span>
               <label class="volume">
-                <span class="visually-hidden">Lautstärke</span>
+                <span class="visually-hidden">{{ t('Volume') }}</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 <input id="volume" type="range" min="0" max="1" step="0.01" value="0.7">
               </label>
@@ -102,7 +103,7 @@
         </section>
 
         <section class="card meters-card" aria-labelledby="vu-heading">
-          <h2 id="vu-heading" class="eyebrow">Pegel <span class="muted">Stereo · 0 VU = −18 dBFS</span></h2>
+          <h2 id="vu-heading" class="eyebrow">{{ t('Levels') }} <span class="muted">Stereo · 0 VU = −18 dBFS</span></h2>
           <div class="meters">
             <div id="vu-left" class="vu"></div>
             <div id="vu-right" class="vu"></div>
@@ -113,36 +114,35 @@
 
     <section class="grid">
       <section class="card collection" aria-labelledby="collection-heading">
-        <h2 class="eyebrow" id="collection-heading">Deine Plattensammlung <span class="muted" id="collection-totals"></span></h2>
-        <div id="coverflow" class="coverflow" tabindex="0" role="listbox" aria-label="Gespielte Platten – mit den Pfeiltasten blättern">
-          <button class="cf-nav cf-prev" type="button" aria-label="Vorherige Platte">‹</button>
+        <h2 class="eyebrow" id="collection-heading">{{ t('Your record collection') }} <span class="muted" id="collection-totals"></span></h2>
+        <div id="coverflow" class="coverflow" tabindex="0" role="listbox" aria-label="{{ t('Records played – browse with the arrow keys') }}">
+          <button class="cf-nav cf-prev" type="button" aria-label="{{ t('Previous record') }}">‹</button>
           <div id="cf-track" class="cf-track"></div>
-          <button class="cf-nav cf-next" type="button" aria-label="Nächste Platte">›</button>
+          <button class="cf-nav cf-next" type="button" aria-label="{{ t('Next record') }}">›</button>
         </div>
         <div id="cf-details" class="cf-details" aria-live="polite"></div>
         <p id="cf-empty" class="cf-empty" hidden>
-          Noch keine Platten erkannt. Sobald die Titelerkennung einen Song findet,
-          landet die Platte hier – mit Cover, Lieblingslied und wie oft du sie gehört hast.
+          {{ t('No records recognised yet. As soon as a song is recognised, its record lands here – with its cover, your favourite song and how often you played it.') }}
         </p>
       </section>
 
       <section class="card status-card" aria-labelledby="status-heading">
-        <h2 class="eyebrow" id="status-heading">Status</h2>
-        <h3 class="status-title">Stream</h3>
+        <h2 class="eyebrow" id="status-heading">{{ t('Status') }}</h2>
+        <h3 class="status-title">{{ t('Stream') }}</h3>
         <dl class="facts">
           <div><dt>Icecast</dt><dd class="service" data-field="icecast">—</dd></div>
           <div><dt>DarkIce</dt><dd class="service" data-field="darkice">—</dd></div>
-          <div><dt>Mountpoint · Bitrate</dt><dd><span data-field="mount">{{ mount }}</span> · <span data-field="bitrate">—</span></dd></div>
-          <div><dt>Live seit</dt><dd data-field="since">—</dd></div>
-          <div><dt>Zuhörer</dt><dd><span class="listeners-now" data-field="listeners">—</span> <span class="muted">· Spitze</span> <span data-field="peak">—</span></dd></div>
+          <div><dt>{{ t('Mount point · bitrate') }}</dt><dd><span data-field="mount">{{ mount }}</span> · <span data-field="bitrate">—</span></dd></div>
+          <div><dt>{{ t('Live since') }}</dt><dd data-field="since">—</dd></div>
+          <div><dt>{{ t('Listeners') }}</dt><dd><span class="listeners-now" data-field="listeners">—</span> <span class="muted">· {{ t('peak') }}</span> <span data-field="peak">—</span></dd></div>
         </dl>
-        <h3 class="status-title">System</h3>
+        <h3 class="status-title">{{ t('System') }}</h3>
         <dl class="facts">
-          <div><dt>CPU-Temperatur</dt><dd data-field="temp">—</dd></div>
-          <div><dt>Arbeitsspeicher</dt><dd data-field="ram">—</dd></div>
+          <div><dt>{{ t('CPU temperature') }}</dt><dd data-field="temp">—</dd></div>
+          <div><dt>{{ t('Memory use') }}</dt><dd data-field="ram">—</dd></div>
           <div class="meter-row"><div class="bar" data-bar="ram"></div></div>
-          <div><dt>Laufzeit System · Stream</dt><dd><span data-field="sysup">—</span> · <span data-field="streamup">—</span></dd></div>
-          <div><dt>Adresse</dt><dd data-field="host">—</dd></div>
+          <div><dt>{{ t('Uptime system · stream') }}</dt><dd><span data-field="sysup">—</span> · <span data-field="streamup">—</span></dd></div>
+          <div><dt>{{ t('Address') }}</dt><dd data-field="host">—</dd></div>
         </dl>
       </section>
     </section>
@@ -151,8 +151,8 @@
   <!-- Settings open on top of the dashboard so the stream and the 3D deck keep running. -->
   <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-dialog-title">
     <div class="dialog-head">
-      <h2 id="settings-dialog-title">Einstellungen</h2>
-      <button id="close-settings" class="ghost-button" type="button">Schließen</button>
+      <h2 id="settings-dialog-title">{{ t('Settings') }}</h2>
+      <button id="close-settings" class="ghost-button" type="button">{{ t('Close') }}</button>
     </div>
     <div class="settings">
       {% include "_settings_panel.html" %}
@@ -162,27 +162,26 @@
   <!-- The song memory: every learned song, how much of it is known; export and import. -->
   <dialog id="memory-dialog" class="settings-dialog memory-dialog" aria-labelledby="memory-dialog-title">
     <div class="dialog-head">
-      <h2 id="memory-dialog-title">Gedächtnis</h2>
-      <button class="ghost-button" type="button" data-close>Schließen</button>
+      <h2 id="memory-dialog-title">{{ t('Memory') }}</h2>
+      <button class="ghost-button" type="button" data-close>{{ t('Close') }}</button>
     </div>
     <div class="memory-body">
       <p class="muted lead">
-        Songs, die VINYL sicher erkannt hat, lernt es selbst. Beim nächsten Mal erkennt es sie ohne Online-Dienst,
-        kostenlos und offline. Ist ein Song nur zum Teil bekannt, lernt VINYL den Rest beim nächsten Abspielen.
+        {{ t('VINYL learns every song it has recognised for sure. Next time it recognises it without an online service, for free and offline. When it knows only part of a song, it learns the rest the next time the song plays.') }}
       </p>
       <div class="memory-toolbar">
         <p id="memory-summary" class="memory-summary"></p>
         <div class="row">
-          <button id="memory-export" class="ghost-button" type="button">Exportieren</button>
-          <button id="memory-import" class="ghost-button" type="button">Importieren</button>
+          <button id="memory-export" class="ghost-button" type="button">{{ t('Export') }}</button>
+          <button id="memory-import" class="ghost-button" type="button">{{ t('Import') }}</button>
           <input id="memory-file" type="file" accept="application/json,.json" hidden>
         </div>
       </div>
-      <input id="memory-search" class="cf-input memory-search" type="search" placeholder="Titel, Künstler oder Platte suchen …"
-             aria-label="Gelernte Songs durchsuchen" autocomplete="off">
+      <input id="memory-search" class="cf-input memory-search" type="search" placeholder="{{ t('Search title, artist or record …') }}"
+             aria-label="{{ t('Search learned songs') }}" autocomplete="off">
       <p id="memory-message" class="message" role="status" hidden></p>
-      <p id="memory-empty" class="muted memory-empty" hidden>Noch nichts gelernt. Spiel eine Platte, VINYL lernt jeden sicher erkannten Song mit.</p>
-      <p id="memory-nothing" class="muted memory-empty" hidden>Kein gelernter Song passt zu dieser Suche.</p>
+      <p id="memory-empty" class="muted memory-empty" hidden>{{ t('Nothing learned yet. Play a record – VINYL learns every song it recognises for sure.') }}</p>
+      <p id="memory-nothing" class="muted memory-empty" hidden>{{ t('No learned song matches this search.') }}</p>
       <ol id="memory-list" class="memory-list"></ol>
     </div>
   </dialog>
@@ -190,69 +189,59 @@
   <!-- First visit and the "?" button: what to set up so VINYL fits this turntable. -->
   <dialog id="help-dialog" class="settings-dialog help-dialog" aria-labelledby="help-dialog-title">
     <div class="dialog-head">
-      <h2 id="help-dialog-title">Willkommen bei VINYL</h2>
-      <button class="ghost-button" type="button" data-close>Schließen</button>
+      <h2 id="help-dialog-title">{{ t('Welcome to VINYL') }}</h2>
+      <button class="ghost-button" type="button" data-close>{{ t('Close') }}</button>
     </div>
     <div class="help-body">
       <section class="help-step" data-step="0">
-        <p class="help-kicker">Schritt 1 von 5</p>
-        <h3>Dein Plattenspieler, live im Browser</h3>
-        <p>VINYL streamt, was auf deinem Plattenspieler läuft, zeigt es auf einem 3D-Plattenspieler und erkennt die Songs.
-           Drück <strong>Play</strong>, um mitzuhören. Erkannte Platten landen in deiner Sammlung.</p>
-        <p class="muted">Ein paar Einstellungen machen die Erkennung von Pausen und Seitenenden zuverlässig.
-           Dafür brauchst du das Admin-Passwort, beim ersten Öffnen der Einstellungen legst du es fest.</p>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=1, total=5) }}</p>
+        <h3>{{ t('Your turntable, live in the browser') }}</h3>
+        <p>{{ t('VINYL streams what is playing on your turntable, shows it on a 3D turntable and recognises the songs. Press <strong>Play</strong> to listen along. Recognised records end up in your collection.')|safe }}</p>
+        <p class="muted">{{ t('A few settings make pauses and side ends reliable. You need the admin password for them – you set it the first time you open the settings.') }}</p>
       </section>
       <section class="help-step" data-step="1" hidden>
-        <p class="help-kicker">Schritt 2 von 5</p>
-        <h3>Tonarm und Seitenende</h3>
-        <p><strong>Hebt dein Plattenspieler den Arm am Ende einer Seite selbst ab?</strong> (Endabschaltung, Auto-Return)
-           Dann schalte „Endabschaltung“ ein: Lange Stille nach einer Plattenseite gilt als Seitenende.
-           Ohne Endabschaltung erkennt VINYL das Knacken der Auslaufrille.</p>
-        <p>Unter „Seitenende erst nach so viel Stille“ legst du fest, wie lange es still sein muss, bevor VINYL
-           „Seite zu Ende“ meldet. Bei ruhigen Platten (Klassik, Soundtracks) lieber 3 oder 5 Minuten.</p>
-        <button class="ghost-button" type="button" data-setting="#auto_return">Tonarm einstellen</button>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=2, total=5) }}</p>
+        <h3>{{ t('Tonearm and side end') }}</h3>
+        <p>{{ t('<strong>Does your turntable lift the arm by itself at the end of a side?</strong> (auto-return) Then switch on “Auto-return”: a long silence after a side of music counts as the side end. Without auto-return, VINYL hears the click of the run-out groove.')|safe }}</p>
+        <p>{{ t('“Side end only after this much silence” sets how long it must be quiet before VINYL reports “Side ended”. For quiet records (classical, soundtracks) better 3 or 5 minutes.') }}</p>
+        <button class="ghost-button" type="button" data-setting="#auto_return">{{ t('Set up the tonearm') }}</button>
       </section>
       <section class="help-step" data-step="2" hidden>
-        <p class="help-kicker">Schritt 3 von 5</p>
-        <h3>Pegel und Stille</h3>
-        <p>VINYL braucht eine Schwelle, ab der es still ist. <strong>Heb den Tonarm hoch</strong>, öffne die Einstellungen
-           und klick auf „Auf aktuelles Rauschen + 6 dB setzen“. Damit trennt VINYL Songs, Pausen und das Seitenende sauber.</p>
-        <p class="muted">Ist die Aufnahme sehr leise, hilft eine Software-Verstärkung, siehe README.</p>
-        <button class="ghost-button" type="button" data-setting="#calibrate">Schwelle kalibrieren</button>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=3, total=5) }}</p>
+        <h3>{{ t('Level and silence') }}</h3>
+        <p>{{ t('VINYL needs a threshold below which it is quiet. <strong>Lift the tonearm</strong>, open the settings and click “Set to current noise + 6 dB”. Then VINYL tells songs, pauses and the side end apart cleanly.')|safe }}</p>
+        <p class="muted">{{ t('If the recording is very quiet, a software gain helps, see the README.') }}</p>
+        <button class="ghost-button" type="button" data-setting="#calibrate">{{ t('Calibrate the threshold') }}</button>
       </section>
       <section class="help-step" data-step="3" hidden>
-        <p class="help-kicker">Schritt 4 von 5</p>
-        <h3>Titelerkennung</h3>
-        <p>Für neue Platten fragt VINYL Erkennungsdienste wie <strong>AudD</strong> oder <strong>ACRCloud</strong>.
-           Dafür trägst du in den Einstellungen deine API-Keys ein. Ohne Key läuft alles andere trotzdem.</p>
-        <p>Viele Songs erkennt VINYL kostenlos: über die <strong>Titelliste</strong> der Platte (nach dem ersten Song einer Seite)
-           und über sein <strong>Gedächtnis</strong>.</p>
-        <button class="ghost-button" type="button" data-setting="#providers">Dienste einrichten</button>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=4, total=5) }}</p>
+        <h3>{{ t('Song recognition') }}</h3>
+        <p>{{ t('For new records VINYL asks recognition services such as <strong>AudD</strong> or <strong>ACRCloud</strong>. Enter your API keys in the settings. Without a key everything else still works.')|safe }}</p>
+        <p>{{ t('Many songs VINYL recognises for free: from the record’s <strong>track list</strong> (after the first song of a side) and from its <strong>memory</strong>.')|safe }}</p>
+        <button class="ghost-button" type="button" data-setting="#providers">{{ t('Set up services') }}</button>
       </section>
       <section class="help-step" data-step="4" hidden>
-        <p class="help-kicker">Schritt 5 von 5</p>
-        <h3>Sammlung und Gedächtnis</h3>
-        <p>Jede erkannte Platte erscheint unten in deiner <strong>Sammlung</strong>. Mit „Bearbeiten“ kannst du sie umbenennen,
-           ein anderes Cover wählen, Platten zusammenführen oder Songs verschieben und löschen.</p>
-        <p>Das <strong>Gehirn</strong> oben rechts zeigt, welche Songs VINYL gelernt hat. Dort kannst du das Gedächtnis
-           auch exportieren und auf einem anderen VINYL importieren. Dieses Fenster öffnest du jederzeit wieder mit dem <strong>?</strong>.</p>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=5, total=5) }}</p>
+        <h3>{{ t('Collection and memory') }}</h3>
+        <p>{{ t('Every recognised record appears below in your <strong>collection</strong>. With “Edit” you can rename it, choose another cover, merge records or move and delete songs.')|safe }}</p>
+        <p>{{ t('The <strong>brain</strong> at the top right shows which songs VINYL has learned. There you can also export the memory and import it on another VINYL. Open this window again at any time with the <strong>?</strong>.')|safe }}</p>
       </section>
       <div class="help-nav">
         <div class="help-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="row">
-          <button id="help-back" class="ghost-button" type="button">Zurück</button>
-          <button id="help-next" class="primary-button" type="button">Weiter</button>
+          <button id="help-back" class="ghost-button" type="button">{{ t('Back') }}</button>
+          <button id="help-next" class="primary-button" type="button">{{ t('Next') }}</button>
         </div>
       </div>
     </div>
   </dialog>
 
   <div id="update-hint" class="update-hint" role="status" hidden>
-    Neue Version auf dem Pi
-    <button id="update-reload" class="ghost-button" type="button">Neu laden</button>
+    {{ t('New version on the Pi') }}
+    <button id="update-reload" class="ghost-button" type="button">{{ t('Reload') }}</button>
   </div>
 
-  <footer class="footer">VINYL · Open-Source-Dashboard für deinen Plattenspieler-Stream</footer>
+  <footer class="footer">{{ t('VINYL · open-source dashboard for your turntable stream') }}</footer>
 
   <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>

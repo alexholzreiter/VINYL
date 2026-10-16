@@ -1,5 +1,6 @@
 // Settings UI: admin login, recognition services, silence threshold, notifications.
 import { gong, loadNotifyPrefs, saveNotifyPrefs, systemNotificationsAvailable } from './dashboard/notify.js';
+import { t, locale, setLanguage } from './i18n.js';
 
 const $ = sel => document.querySelector(sel);
 const api = async (method, url, body) => {
@@ -8,29 +9,29 @@ const api = async (method, url, body) => {
     body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `Fehler ${r.status}`);
+  if (!r.ok) throw new Error(data.error || t('Error {status}', { status: r.status }));
   return data;
 };
 
 const PROVIDERS = {
   audd: {
-    name: 'AudD', badge: '300 Anfragen gratis',
-    fields: [{ key: 'audd_token', label: 'API-Token', secret: true }],
-    help: 'Token unter <a href="https://dashboard.audd.io" target="_blank" rel="noopener">dashboard.audd.io</a>. Erkennt Ausschnitte von überall im Song.',
+    name: 'AudD', badge: t('300 requests free'),
+    fields: [{ key: 'audd_token', label: t('API token'), secret: true }],
+    help: t('Token at {link}. Recognises snippets from anywhere in a song.', { link: '<a href="https://dashboard.audd.io" target="_blank" rel="noopener">dashboard.audd.io</a>' }),
   },
   acrcloud: {
-    name: 'ACRCloud', badge: 'Testphase',
+    name: 'ACRCloud', badge: t('trial'),
     fields: [
-      { key: 'acrcloud_host', label: 'Host', placeholder: 'aus der Konsole kopieren, z. B. identify-eu-west-1.acrcloud.com' },
+      { key: 'acrcloud_host', label: 'Host', placeholder: t('copy from the console, e.g. identify-eu-west-1.acrcloud.com') },
       { key: 'acrcloud_key', label: 'Access Key', secret: true },
       { key: 'acrcloud_secret', label: 'Access Secret', secret: true },
     ],
-    help: 'In der <a href="https://console.acrcloud.com" target="_blank" rel="noopener">ACRCloud-Konsole</a> ein Projekt „Audio &amp; Video Recognition“ anlegen.',
+    help: t('Create an “Audio &amp; Video Recognition” project in the {link}.', { link: '<a href="https://console.acrcloud.com" target="_blank" rel="noopener">' + t('ACRCloud console') + '</a>' }),
   },
   acoustid: {
-    name: 'AcoustID', badge: 'kostenlos · experimentell',
+    name: 'AcoustID', badge: t('free · experimental'),
     fields: [{ key: 'acoustid_key', label: 'Application API Key', secret: true }],
-    help: 'Freier, offener Dienst – eigentlich für ganze Dateien gebaut, trifft deshalb seltener. Key unter <a href="https://acoustid.org/new-application" target="_blank" rel="noopener">acoustid.org/new-application</a>.',
+    help: t('Free, open service – built for whole files, so it matches less often. Key at {link}.', { link: '<a href="https://acoustid.org/new-application" target="_blank" rel="noopener">acoustid.org/new-application</a>' }),
   },
 };
 
@@ -59,14 +60,14 @@ export function initSettings({ isActive = () => true } = {}) {
     const setup = !state.has_password;
     $('#auth').hidden = false;
     $('#settings').hidden = true;
-    $('#auth-title').textContent = setup ? 'Admin-Passwort festlegen' : 'Anmelden';
+    $('#auth-title').textContent = setup ? t('Set the admin password') : t('Log in');
     $('#auth-hint').textContent = setup
-      ? 'Beim ersten Öffnen legst du ein Passwort fest. Damit kann niemand anderes in deinem Netz die Einstellungen ändern.'
-      : 'Die Einstellungen sind mit einem Passwort geschützt.';
+      ? t('The first time, you set a password. Then nobody else on your network can change the settings.')
+      : t('The settings are protected by a password.');
     $('#auth-repeat-row').hidden = !setup;
     $('#auth-repeat').required = setup;
     $('#auth-password').autocomplete = setup ? 'new-password' : 'current-password';
-    $('#auth-submit').textContent = setup ? 'Passwort festlegen' : 'Anmelden';
+    $('#auth-submit').textContent = setup ? t('Set password') : t('Log in');
     $('#auth-form').dataset.mode = setup ? 'setup' : 'login';
     $('#auth-password').focus();
   }
@@ -75,7 +76,7 @@ export function initSettings({ isActive = () => true } = {}) {
     e.preventDefault();
     const password = $('#auth-password').value;
     const setup = e.target.dataset.mode === 'setup';
-    if (setup && password !== $('#auth-repeat').value) return showMessage('Die Passwörter stimmen nicht überein.', 'error');
+    if (setup && password !== $('#auth-repeat').value) return showMessage(t('The passwords don’t match.'), 'error');
     try {
       render(await api('POST', setup ? 'api/auth/setup' : 'api/auth/login', { password }));
       e.target.reset();
@@ -89,14 +90,14 @@ export function initSettings({ isActive = () => true } = {}) {
     const missing = meta.fields.filter(f => !(f.secret ? server.settings.secrets[f.key] : server.settings[f.key])).map(f => f.label);
     const live = status.find(s => s.id === p.id);
     const parts = [];
-    if (!p.enabled) parts.push('Aus');
-    else if (missing.length) parts.push(`Inaktiv – es fehlt: ${missing.join(', ')}`);
+    if (!p.enabled) parts.push(t('Off'));
+    else if (missing.length) parts.push(t('Inactive – missing: {fields}', { fields: missing.join(', ') }));
     else if (live?.on_hold_until) {
-      const until = new Date(live.on_hold_until * 1000).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
-      parts.push(`Pausiert bis ${until}${live.error ? ` – ${live.error}` : ''}`);
-    } else if (p.id === 'acoustid' && !server.fpcalc) parts.push('fpcalc fehlt auf dem Pi (sudo apt install libchromaprint-tools)');
-    else parts.push('Bereit');
-    parts.push(`${usage[p.id] ?? 0} Anfragen diesen Monat`);
+      const until = new Date(live.on_hold_until * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+      parts.push(t('Paused until {time}', { time: until }) + (live.error ? ` – ${t(live.error)}` : ''));
+    } else if (p.id === 'acoustid' && !server.fpcalc) parts.push(t('fpcalc is missing on the Pi (sudo apt install libchromaprint-tools)'));
+    else parts.push(t('Ready'));
+    parts.push(t('{n} requests this month', { n: usage[p.id] ?? 0 }));
     return parts.join(' · ');
   }
 
@@ -140,7 +141,7 @@ export function initSettings({ isActive = () => true } = {}) {
         input.autocomplete = 'off';
         input.spellcheck = false;
         if (f.secret) {
-          input.placeholder = saved ? `gespeichert ${saved} – leer lassen zum Behalten` : 'noch nicht hinterlegt';
+          input.placeholder = saved ? t('saved {value} – leave empty to keep', { value: saved }) : t('not set yet');
           input.value = secretsDraft[f.key] ?? '';
           input.addEventListener('input', () => { secretsDraft[f.key] = input.value; removals.delete(f.key); changed(); });
         } else {
@@ -153,7 +154,7 @@ export function initSettings({ isActive = () => true } = {}) {
           const remove = document.createElement('button');
           remove.type = 'button';
           remove.className = 'ghost-button';
-          remove.textContent = removals.has(f.key) ? 'Wird entfernt' : 'Entfernen';
+          remove.textContent = removals.has(f.key) ? t('Will be removed') : t('Remove');
           remove.disabled = removals.has(f.key);
           remove.addEventListener('click', () => {
             removals.add(f.key);
@@ -191,8 +192,8 @@ export function initSettings({ isActive = () => true } = {}) {
     if (state.memory) {
       const n = state.memory.songs;
       memoryStats.textContent = n
-        ? `Gedächtnis: ${n} ${n === 1 ? 'Song' : 'Songs'} gelernt. Es wird immer zuerst gefragt, kostenlos und ohne Internet.`
-        : 'Gedächtnis: noch leer. Jeder sicher erkannte Song wird gelernt und beim nächsten Mal kostenlos wiedererkannt.';
+        ? (n === 1 ? t('Memory: 1 song learned.') : t('Memory: {n} songs learned.', { n })) + ' ' + t('It is always asked first, free and without internet.')
+        : t('Memory: still empty. Every song recognised for sure is learned and recognised for free next time.');
     }
     $('#station').value = draft.station ?? '';
     $('#auto_return').checked = draft.auto_return;
@@ -225,7 +226,7 @@ export function initSettings({ isActive = () => true } = {}) {
     try {
       draft = null;
       render(await api('PUT', 'api/settings', body));
-      showMessage('Gespeichert. Die Änderungen gelten sofort.');
+      showMessage(t('Saved. The changes apply right away.'));
     } catch (err) { showMessage(err.message, 'error'); }
   });
 
@@ -233,14 +234,14 @@ export function initSettings({ isActive = () => true } = {}) {
     try {
       render(await api('POST', 'api/auth/password', { current: $('#pw-current').value, new: $('#pw-new').value }));
       $('#pw-current').value = $('#pw-new').value = '';
-      showMessage('Passwort geändert. Andere Geräte sind jetzt abgemeldet.');
+      showMessage(t('Password changed. Other devices are logged out now.'));
     } catch (err) { showMessage(err.message, 'error'); }
   });
   $('#logout').addEventListener('click', async () => { draft = null; render(await api('POST', 'api/auth/logout')); });
 
   // ── live level for calibration ───────────────────────────────────────────────
 
-  const SOURCE_TEXT = { music: 'Musik', paused: 'Pausiert', side_end: 'Seite zu Ende', offline: 'Kein Stream', starting: 'Startet …' };
+  const SOURCE_TEXT = { music: t('Music'), paused: t('Paused'), side_end: t('Side ended'), offline: t('No stream'), starting: t('Starting …') };
   let lastLevel = null;
   function updateLevel(level, source) {
     lastLevel = level;
@@ -249,7 +250,7 @@ export function initSettings({ isActive = () => true } = {}) {
     $('#source-now').textContent = SOURCE_TEXT[source] ?? '—';
   }
   $('#calibrate').addEventListener('click', () => {
-    if (lastLevel == null) return showMessage('Noch kein Pegel gemessen.', 'error');
+    if (lastLevel == null) return showMessage(t('No level measured yet.'), 'error');
     draft.silence_db = Math.round((lastLevel + 6) * 2) / 2;
     renderSilence();
     changed();
@@ -269,11 +270,11 @@ export function initSettings({ isActive = () => true } = {}) {
   $('#notify-system').checked = prefs.system && systemNotificationsAvailable();
   if (!systemNotificationsAvailable()) {
     $('#notify-system').disabled = true;
-    $('#notify-system-hint').textContent = 'Braucht eine sichere Verbindung (HTTPS). Über http:// im Heimnetz erlauben Browser das nicht – Hinweis und Ton funktionieren trotzdem.';
+    $('#notify-system-hint').textContent = t('Needs a secure connection (HTTPS). Browsers don’t allow it over http:// at home – the note and the chime still work.');
   }
   $('#notify-sound').addEventListener('change', e => saveNotifyPrefs({ ...loadNotifyPrefs(), sound: e.target.checked }));
   $('#test-gong').addEventListener('click', async () => {
-    if (!(await gong())) showMessage('Der Browser lässt hier keinen Ton zu.', 'error');
+    if (!(await gong())) showMessage(t('The browser doesn’t allow sound here.'), 'error');
   });
   $('#notify-system').addEventListener('change', async e => {
     let on = e.target.checked;
@@ -281,6 +282,11 @@ export function initSettings({ isActive = () => true } = {}) {
     e.target.checked = on;
     saveNotifyPrefs({ ...loadNotifyPrefs(), system: on });
   });
+
+  // language of this browser (a cookie the server reads)
+  const chosen = document.cookie.match(/(?:^|; )vinyl_lang=(\w+)/)?.[1] ?? 'auto';
+  $('#language').value = chosen;
+  $('#language').addEventListener('change', e => setLanguage(e.target.value));
 
   const refresh = () => api('GET', 'api/settings').then(render).catch(err => showMessage(err.message, 'error'));
   refresh();

@@ -1,5 +1,6 @@
 // Questions and notices in VINYL's own style instead of the browser's confirm() and alert().
 // A <dialog> opened with showModal() lies above every other dialog (settings, memory).
+import { t } from '../i18n.js';
 
 let dialog = null;
 
@@ -40,11 +41,11 @@ function open({ title, text = '', ok, cancel, danger = false }) {
 }
 
 /** Yes or no. Resolves true when the action button was chosen. */
-export function ask(title, text, { ok = 'OK', cancel = 'Abbrechen', danger = false } = {}) {
+export function ask(title, text, { ok = t('OK'), cancel = t('Cancel'), danger = false } = {}) {
   return open({ title, text, ok, cancel, danger });
 }
 
 /** A notice with a single button. */
 export function tell(title, text = '') {
-  return open({ title, text, ok: 'OK' });
+  return open({ title, text, ok: t('OK') });
 }

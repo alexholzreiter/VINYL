@@ -3,27 +3,26 @@
 
   <!-- shown until the admin is logged in -->
   <section id="auth" class="card narrow" hidden>
-    <h2 class="eyebrow" id="auth-title">Anmelden</h2>
+    <h2 class="eyebrow" id="auth-title">{{ t('Log in') }}</h2>
     <p id="auth-hint" class="muted"></p>
     <form id="auth-form" class="form">
       <label class="field">
-        <span>Admin-Passwort</span>
+        <span>{{ t('Admin password') }}</span>
         <input id="auth-password" type="password" autocomplete="current-password" required minlength="6">
       </label>
       <label class="field" id="auth-repeat-row" hidden>
-        <span>Passwort wiederholen</span>
+        <span>{{ t('Repeat password') }}</span>
         <input id="auth-repeat" type="password" autocomplete="new-password" minlength="6">
       </label>
-      <button class="primary-button" type="submit" id="auth-submit">Anmelden</button>
+      <button class="primary-button" type="submit" id="auth-submit">{{ t('Log in') }}</button>
     </form>
   </section>
 
   <form id="settings" class="settings-grid" hidden>
     <section class="card span-2">
-      <h2 class="eyebrow">Titelerkennung <span class="muted">Reihenfolge = Abfragereihenfolge</span></h2>
+      <h2 class="eyebrow">{{ t('Song recognition') }} <span class="muted">{{ t('order = order of requests') }}</span></h2>
       <p class="muted lead">
-        Erkannt wird nur, während Musik läuft – kurz nach jedem neuen Song. Findet ein Dienst nichts,
-        hat kein Kontingent mehr oder meldet einen Fehler, fragt VINYL automatisch den nächsten.
+        {{ t('Songs are only recognised while music plays – shortly after each new song. If a service finds nothing, has no quota left or reports an error, VINYL asks the next one.') }}
       </p>
       <p id="memory-stats" class="memory-stats" hidden></p>
       <ol id="providers" class="providers"></ol>
@@ -31,94 +30,100 @@
 
     <div class="settings-stack">
     <section class="card">
-      <h2 class="eyebrow">Pausen &amp; Seitenende</h2>
+      <h2 class="eyebrow">{{ t('Pauses & side end') }}</h2>
       <p class="muted lead">
-        Unterhalb dieser Schwelle gilt der Stream als still: kurze Stille trennt Songs,
-        ab 25 Sekunden gilt der Plattenspieler als pausiert. Leg den Tonarm hoch und setz
-        die Schwelle ein paar dB über das Rauschen.
+        {{ t('Below this threshold the stream counts as silent: a short silence separates songs, after 25 seconds the turntable counts as paused. Lift the tonearm and set the threshold a few dB above the noise.') }}
       </p>
       <div class="level" aria-hidden="true">
         <div class="level-bar"><i id="level-fill"></i><b id="level-mark"></b></div>
         <div class="level-scale"><span>−70</span><span>−50</span><span>−30</span><span>−20 dBFS</span></div>
       </div>
       <p class="level-readout">
-        Jetzt: <strong id="level-now">—</strong> · Zustand: <strong id="source-now">—</strong>
+        {{ t('Now') }}: <strong id="level-now">—</strong> · {{ t('State') }}: <strong id="source-now">—</strong>
       </p>
       <label class="field">
-        <span>Schwelle: <strong id="silence-value"></strong></span>
+        <span>{{ t('Threshold') }}: <strong id="silence-value"></strong></span>
         <input id="silence_db" name="silence_db" type="range" min="-70" max="-25" step="0.5">
       </label>
-      <button id="calibrate" class="ghost-button" type="button">Auf aktuelles Rauschen + 6 dB setzen</button>
+      <button id="calibrate" class="ghost-button" type="button">{{ t('Set to current noise + 6 dB') }}</button>
       <label class="field">
-        <span>Seitenende erst nach so viel Stille</span>
+        <span>{{ t('Side end only after this much silence') }}</span>
         <select id="side_end_seconds">
-          <option value="120">2 Minuten</option>
-          <option value="180">3 Minuten</option>
-          <option value="300">5 Minuten</option>
+          <option value="120">{{ t('{n} minutes', n=2) }}</option>
+          <option value="180">{{ t('{n} minutes', n=3) }}</option>
+          <option value="300">{{ t('{n} minutes', n=5) }}</option>
         </select>
       </label>
       <label class="switch-row">
         <input type="checkbox" id="auto_return">
-        <span><strong>Endabschaltung</strong><br><span class="muted">Mein Plattenspieler hebt den Arm am Seitenende selbst ab. Dann gilt lange Stille nach mindestens 4 Minuten Musik als Seitenende, auch ohne Knacken der Auslaufrille.</span></span>
+        <span><strong>{{ t('Auto-return') }}</strong><br><span class="muted">{{ t('My turntable lifts the arm by itself at the end of a side. Then a long silence after at least 4 minutes of music counts as the side end, even without the click of the run-out groove.') }}</span></span>
       </label>
     </section>
 
       <section class="card">
-        <h2 class="eyebrow">Allgemein</h2>
+        <h2 class="eyebrow">{{ t('General') }}</h2>
         <label class="field">
-          <span>Stationsname</span>
-          <input id="station" name="station" type="text" maxlength="60" placeholder="aus Icecast übernehmen">
+          <span>{{ t('Station name') }}</span>
+          <input id="station" name="station" type="text" maxlength="60" placeholder="{{ t('taken from Icecast') }}">
+        </label>
+        <label class="field">
+          <span>{{ t('Language') }} <span class="muted">{{ t('for this browser') }}</span></span>
+          <select id="language">
+            <option value="auto">{{ t('Automatic (browser)') }}</option>
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+          </select>
         </label>
       </section>
     </div>
 
     <div class="settings-stack">
       <section class="card">
-        <h2 class="eyebrow">Zugang</h2>
+        <h2 class="eyebrow">{{ t('Access') }}</h2>
         <div class="form">
-          <label class="field"><span>Aktuelles Passwort</span><input id="pw-current" type="password" autocomplete="current-password"></label>
-          <label class="field"><span>Neues Passwort</span><input id="pw-new" type="password" autocomplete="new-password" minlength="6"></label>
+          <label class="field"><span>{{ t('Current password') }}</span><input id="pw-current" type="password" autocomplete="current-password"></label>
+          <label class="field"><span>{{ t('New password') }}</span><input id="pw-new" type="password" autocomplete="new-password" minlength="6"></label>
           <div class="row">
-            <button id="pw-change" class="ghost-button" type="button">Passwort ändern</button>
-            <button id="logout" class="ghost-button" type="button">Abmelden</button>
+            <button id="pw-change" class="ghost-button" type="button">{{ t('Change password') }}</button>
+            <button id="logout" class="ghost-button" type="button">{{ t('Log out') }}</button>
           </div>
         </div>
       </section>
 
       <section class="card">
-        <h2 class="eyebrow">Benachrichtigungen <span class="muted">gilt für dieses Gerät</span></h2>
+        <h2 class="eyebrow">{{ t('Notifications') }} <span class="muted">{{ t('for this device') }}</span></h2>
         <label class="switch-row">
           <input type="checkbox" id="notify-sound">
-          <span><strong>Ton bei Seitenende</strong><br><span class="muted">Ein kurzer Gong, wenn die Platte ausgelaufen ist.</span></span>
+          <span><strong>{{ t('Sound at the side end') }}</strong><br><span class="muted">{{ t('A short chime when the record has run out.') }}</span></span>
         </label>
-        <button id="test-gong" class="ghost-button" type="button">Gong testen</button>
+        <button id="test-gong" class="ghost-button" type="button">{{ t('Test the chime') }}</button>
         <label class="switch-row">
           <input type="checkbox" id="notify-system">
-          <span><strong>Systembenachrichtigung</strong><br><span class="muted" id="notify-system-hint">Meldung am Handy oder Rechner, auch wenn der Tab im Hintergrund ist.</span></span>
+          <span><strong>{{ t('System notification') }}</strong><br><span class="muted" id="notify-system-hint">{{ t('A message on your phone or computer, even when the tab is in the background.') }}</span></span>
         </label>
-        <p class="muted small">Ein Hinweis im Dashboard erscheint immer.</p>
+        <p class="muted small">{{ t('A note on the dashboard always appears.') }}</p>
       </section>
 
     </div>
 
     <div class="savebar" id="savebar" hidden>
-      <span>Ungespeicherte Änderungen</span>
-      <button class="ghost-button" type="button" id="discard">Verwerfen</button>
-      <button class="primary-button" type="submit">Speichern</button>
+      <span>{{ t('Unsaved changes') }}</span>
+      <button class="ghost-button" type="button" id="discard">{{ t('Discard') }}</button>
+      <button class="primary-button" type="submit">{{ t('Save') }}</button>
     </div>
   </form>
 
-<p class="settings-version">VINYL {{ vinyl_version }}{% if vinyl_built %} · Stand {{ vinyl_built }}{% endif %}
+<p class="settings-version">VINYL {{ vinyl_version }}{% if vinyl_built %} · {{ t('built') }} {{ vinyl_built }}{% endif %}
   · <a href="https://github.com/alexholzreiter/VINYL" target="_blank" rel="noopener">GitHub</a></p>
 
 <template id="provider-template">
   <li class="provider">
     <div class="provider-head">
-      <label class="toggle"><input type="checkbox" class="enabled"><span class="visually-hidden">aktiv</span></label>
+      <label class="toggle"><input type="checkbox" class="enabled"><span class="visually-hidden">{{ t('active') }}</span></label>
       <div class="provider-name"><strong></strong> <span class="badge"></span><br><span class="provider-state muted"></span></div>
       <div class="order">
-        <button type="button" class="ghost-button up" aria-label="Nach oben">↑</button>
-        <button type="button" class="ghost-button down" aria-label="Nach unten">↓</button>
+        <button type="button" class="ghost-button up" aria-label="{{ t('Move up') }}">↑</button>
+        <button type="button" class="ghost-button down" aria-label="{{ t('Move down') }}">↓</button>
       </div>
     </div>
     <div class="provider-fields"></div>

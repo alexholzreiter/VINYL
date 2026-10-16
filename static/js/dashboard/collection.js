@@ -1,18 +1,18 @@
-// "Deine Plattensammlung": every recognised record in a coverflow, with play counts
+// "Your record collection": every recognised record in a coverflow, with play counts
 // and the favourite song. Data comes from /api/collection and lives on the Pi.
 
 import { ask, tell } from './dialogs.js';
+import { t, lang, times } from '../i18n.js';
 
-const relative = new Intl.RelativeTimeFormat('de', { numeric: 'auto' });
+const relative = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
 function ago(timestamp) {
   const seconds = (timestamp * 1000 - Date.now()) / 1000;
   for (const [unit, size] of [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
     if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
   }
-  return 'gerade eben';
+  return t('just now');
 }
 
-const times = n => (n === 1 ? 'einmal' : `${n}×`);
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -75,15 +75,15 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     details.append(head);
 
     const stats = el('p', 'cf-stats');
-    stats.textContent = `${times(album.plays)} gespielt · zuletzt ${ago(album.last_played)}`;
-    if (album.id === current && playing) stats.prepend(el('span', 'cf-live', 'läuft gerade'));
+    stats.textContent = t('played {times} · last {ago}', { times: times(album.plays), ago: ago(album.last_played) });
+    if (album.id === current && playing) stats.prepend(el('span', 'cf-live', t('playing now')));
     details.append(stats);
 
     if (album.remembered) {
       const mem = el('p', 'cf-memory');
       mem.append(brain('cf-brain'), album.remembered === album.track_count
-        ? (album.track_count === 1 ? ' Song im Gedächtnis' : ` Alle ${album.track_count} Songs im Gedächtnis`)
-        : ` ${album.remembered} von ${album.track_count} Songs im Gedächtnis`);
+        ? (album.track_count === 1 ? ' ' + t('Song in memory') : ' ' + t('All {n} songs in memory', { n: album.track_count }))
+        : ' ' + t('{known} of {n} songs in memory', { known: album.remembered, n: album.track_count }));
       details.append(mem);
     }
 
@@ -94,25 +94,25 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     }
 
     const list = el('ol', 'cf-tracks');
-    const max = Math.max(...album.tracks.map(t => t.plays));
+    const max = Math.max(...album.tracks.map(song => song.plays));
     const all = expanded.has(album.id);
-    if (editing !== album.id) album.tracks.slice(0, all ? undefined : SHOWN).forEach(t => {
+    if (editing !== album.id) album.tracks.slice(0, all ? undefined : SHOWN).forEach(song => {
       const li = el('li');
-      const title = el('span', 'cf-track-title', t.title);
-      if (t.remembered) {
+      const title = el('span', 'cf-track-title', song.title);
+      if (song.remembered) {
         const icon = brain('cf-brain');
-        icon.title = 'Im Gedächtnis';
+        icon.title = t('In memory');
         title.prepend(icon);
       }
-      li.append(title, el('span', 'cf-track-plays', times(t.plays)));
+      li.append(title, el('span', 'cf-track-plays', times(song.plays)));
       const bar = el('i');
-      bar.style.width = `${(t.plays / max) * 100}%`;
+      bar.style.width = `${(song.plays / max) * 100}%`;
       li.append(bar);
       list.append(li);
     });
     details.append(list);
     if (editing !== album.id && album.tracks.length > SHOWN) {
-      const more = el('button', 'cf-more', all ? 'Weniger anzeigen' : `Alle ${album.tracks.length} Songs anzeigen`);
+      const more = el('button', 'cf-more', all ? t('Show fewer') : t('Show all {n} songs', { n: album.tracks.length }));
       more.type = 'button';
       more.setAttribute('aria-expanded', String(all));
       more.addEventListener('click', () => {
@@ -123,12 +123,12 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     }
 
     const actions = el('div', 'cf-actions');
-    const edit = el('button', 'ghost-button cf-remove', editing === album.id ? 'Fertig' : 'Bearbeiten');
+    const edit = el('button', 'ghost-button cf-remove', editing === album.id ? t('Done') : t('Edit'));
     edit.type = 'button';
     edit.addEventListener('click', () => { editing = editing === album.id ? null : album.id; renderDetails(); });
-    const remove = el('button', 'ghost-button cf-remove', 'Aus Sammlung entfernen');
+    const remove = el('button', 'ghost-button cf-remove', t('Remove from collection'));
     remove.type = 'button';
-    remove.title = 'Zum Beispiel bei einer falsch erkannten Platte';
+    remove.title = t('For example a wrongly recognised record');
     remove.addEventListener('click', () => removeAlbum(album));
     actions.append(edit, remove);
     details.append(actions);
@@ -146,21 +146,21 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     title.setAttribute('aria-label', 'Albumtitel');
     const year = el('input', 'cf-input cf-year');
     year.value = album.year ?? '';
-    year.placeholder = 'Jahr';
+    year.placeholder = t('Year');
     year.inputMode = 'numeric';
-    year.setAttribute('aria-label', 'Jahr');
-    const save = el('button', 'ghost-button', 'Umbenennen');
+    year.setAttribute('aria-label', t('Year'));
+    const save = el('button', 'ghost-button', t('Rename'));
     save.type = 'button';
     save.addEventListener('click', () => rename(album, title.value, year.value));
     name.append(title, year, save);
     panel.append(name);
 
     const coverRow = el('div', 'cf-edit-row');
-    const search = el('button', 'ghost-button', 'Cover suchen');
+    const search = el('button', 'ghost-button', t('Find cover'));
     search.type = 'button';
     const offers = el('div', 'cf-offers');
     search.addEventListener('click', () => findCovers(album, offers, search));
-    coverRow.append(el('span', null, 'Falsches Cover?'), search);
+    coverRow.append(el('span', null, t('Wrong cover?')), search);
     panel.append(coverRow, offers);
 
     const option = (a, label) => {
@@ -170,28 +170,28 @@ export function createCollection(root, { onNeedsLogin } = {}) {
     };
     if (others.length) {
       const row = el('label', 'cf-edit-row');
-      row.append(el('span', null, 'Ganze Platte zusammenführen mit'));
+      row.append(el('span', null, t('Merge the whole record with')));
       const select = el('select');
-      select.append(option({ id: '' }, 'Platte wählen …'), ...others.map(a => option(a)));
-      const go = el('button', 'ghost-button', 'Zusammenführen');
+      select.append(option({ id: '' }, t('Choose a record …')), ...others.map(a => option(a)));
+      const go = el('button', 'ghost-button', t('Merge'));
       go.type = 'button';
       go.addEventListener('click', async () => {
         const target = albums.find(a => a.id === Number(select.value));
         if (!target) return;
-        if (!await ask(`„${album.title}“ mit „${target.title}“ zusammenführen?`,
-          `Alle Songs wandern nach „${target.title}“. Wiedergaben werden addiert, gelernte Songs bleiben im Gedächtnis, `
-          + `und VINYL merkt sich den alten Namen für künftige Erkennungen.`, { ok: 'Zusammenführen' })) return;
+        if (!await ask(t('Merge “{from}” with “{into}”?', { from: album.title, into: target.title }),
+          t('All songs move to “{into}”. Plays add up, learned songs stay in memory, and VINYL remembers the old name for future recognitions.', { into: target.title }),
+          { ok: t('Merge') })) return;
         if (await send(`api/collection/${album.id}/merge`, { into: target.id })) { editing = null; await refresh(target.id); }
       });
       row.append(select, go);
       panel.append(row);
     }
-    panel.append(el('p', 'cf-edit-hint', 'Einzelne Songs in eine andere Platte stecken:'));
+    panel.append(el('p', 'cf-edit-hint', t('Move single songs to another record:')));
     for (const song of album.tracks) {
       const row = el('label', 'cf-edit-row');
       row.append(el('span', 'cf-track-title', `${song.title} · ${times(song.plays)}`));
       const select = el('select');
-      select.append(option(album, 'bleibt hier'), ...others.map(a => option(a)));
+      select.append(option(album, t('stays here')), ...others.map(a => option(a)));
       select.addEventListener('change', async () => {
         const target = albums.find(a => a.id === Number(select.value));
         if (!target || target.id === album.id) return;
@@ -201,15 +201,15 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       });
       const drop = el('button', 'cf-drop', '×');
       drop.type = 'button';
-      drop.title = 'Song löschen';
-      drop.setAttribute('aria-label', `„${song.title}“ löschen`);
+      drop.title = t('Delete song');
+      drop.setAttribute('aria-label', t('Delete “{title}”', { title: song.title }));
       drop.addEventListener('click', async () => {
         const last = album.tracks.length === 1;
-        if (!await ask(`„${song.title}“ löschen?`,
-          `${song.plays} gezählte Wiedergabe${song.plays === 1 ? '' : 'n'}`
-          + `${song.remembered ? ' und das Gelernte im Gedächtnis' : ''} gehen verloren.`
-          + `${last ? ` Es ist der letzte Song: Die Platte „${album.title}“ verschwindet damit.` : ''}`,
-          { ok: 'Löschen', danger: true })) return;
+        if (!await ask(t('Delete “{title}”?', { title: song.title }),
+          (song.remembered ? t('{n} counted plays and what the memory learned are lost.', { n: song.plays })
+                           : t('{n} counted plays are lost.', { n: song.plays }))
+          + (last ? ' ' + t('It is the last song: the record “{album}” goes with it.', { album: album.title }) : ''),
+          { ok: t('Delete'), danger: true })) return;
         if (await send(`api/collection/tracks/${song.id}`, null, 'DELETE')) {
           if (last) editing = null;
           await refresh(last ? undefined : album.id);
@@ -234,12 +234,12 @@ export function createCollection(root, { onNeedsLogin } = {}) {
   /** Covers of records that contain these songs; picking one can also take over its title. */
   async function findCovers(album, box, button) {
     button.disabled = true;
-    box.replaceChildren(el('p', 'cf-edit-hint', 'Suche bei Deezer und Apple Music …'));
+    box.replaceChildren(el('p', 'cf-edit-hint', t('Searching Deezer and Apple Music …')));
     const r = await send(`api/collection/${album.id}/covers`, null, 'GET');
     button.disabled = false;
     if (!r) return box.replaceChildren();
     const { covers } = await r.json();
-    if (!covers.length) return box.replaceChildren(el('p', 'cf-edit-hint', 'Nichts gefunden.'));
+    if (!covers.length) return box.replaceChildren(el('p', 'cf-edit-hint', t('Nothing found.')));
     box.replaceChildren(...covers.map((offer, i) => {
       const pick = el('button', 'cf-offer');
       pick.type = 'button';
@@ -250,8 +250,8 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       const caption = el('span', null, [offer.title, offer.year].filter(Boolean).join(' · '));
       pick.append(img, caption);
       if (offer.songs) pick.append(el('small', null, offer.songs === album.track_count
-        ? (offer.songs === 1 ? 'enthält deinen Song' : `enthält alle ${offer.songs} Songs`)
-        : `enthält ${offer.songs} von ${album.track_count} Songs`));
+        ? (offer.songs === 1 ? t('has your song') : t('has all {n} songs', { n: offer.songs }))
+        : t('has {known} of {n} songs', { known: offer.songs, n: album.track_count })));
       pick.title = `Quelle: ${offer.source}`;
       pick.addEventListener('click', async () => {
         box.querySelectorAll('.cf-offer').forEach(b => { b.disabled = true; });
@@ -260,8 +260,8 @@ export function createCollection(root, { onNeedsLogin } = {}) {
           return;
         }
         const differs = offer.title && offer.title.trim().toLowerCase() !== album.title.trim().toLowerCase();
-        if (differs && await ask('Cover übernommen', `Soll die Platte auch „${offer.title}“${offer.year ? ` (${offer.year})` : ''} heißen?`,
-                                 { ok: 'Umbenennen', cancel: 'Name behalten' })) {
+        if (differs && await ask(t('Cover taken'), t('Should the record also be called “{title}”?', { title: offer.year ? `${offer.title} (${offer.year})` : offer.title }),
+                                 { ok: t('Rename'), cancel: t('Keep the name') })) {
           await rename(album, offer.title, offer.year ?? album.year ?? '');
         } else {
           await refresh(album.id);
@@ -281,22 +281,22 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       await needsLogin();
       return false;
     }
-    if (!r.ok) { await tell('Das hat nicht geklappt', `Der Pi hat mit Fehler ${r.status} geantwortet.`); return false; }
+    if (!r.ok) { await tell(t('That did not work'), t('The Pi answered with error {status}.', { status: r.status })); return false; }
     return r;
   }
 
   async function needsLogin() {
-    if (await ask('Anmeldung nötig', 'Die Sammlung kann nur der Admin bearbeiten. Melde dich in den Einstellungen an.',
+    if (await ask(t('Login needed'), t('Only the admin can edit the collection. Log in in the settings.'),
                   { ok: 'Anmelden' })) onNeedsLogin?.();
   }
 
   async function removeAlbum(album) {
-    if (!await ask(`„${album.title}“ entfernen?`,
-                   `Die Platte von ${album.artist} verschwindet aus der Sammlung, alle ${album.plays} gezählten Wiedergaben werden gelöscht.`,
-                   { ok: 'Entfernen', danger: true })) return;
+    if (!await ask(t('Remove “{title}”?', { title: album.title }),
+                   t('The record by {artist} leaves the collection, all {n} counted plays are deleted.', { artist: album.artist, n: album.plays }),
+                   { ok: t('Remove'), danger: true })) return;
     const r = await fetch(`api/collection/${album.id}`, { method: 'DELETE', headers: { 'X-Vinyl': '1' }, credentials: 'same-origin' });
     if (r.status === 401) return needsLogin();
-    if (!r.ok && r.status !== 404) return tell('Entfernen fehlgeschlagen', `Der Pi hat mit Fehler ${r.status} geantwortet.`);
+    if (!r.ok && r.status !== 404) return tell(t('Removing failed'), t('The Pi answered with error {status}.', { status: r.status }));
     await refresh();
   }
 
@@ -313,7 +313,7 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       const item = el('button', 'cf-item');
       item.type = 'button';
       item.setAttribute('role', 'option');
-      item.setAttribute('aria-label', `${album.title} von ${album.artist}`);
+      item.setAttribute('aria-label', t('{title} by {artist}', { title: album.title, artist: album.artist }));
       if (album.cover) {
         const img = el('img');
         img.src = album.cover;
@@ -377,7 +377,8 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       albums = data.albums;
       current = data.current;
       totals.textContent = data.totals.albums
-        ? `${data.totals.albums} ${data.totals.albums === 1 ? 'Platte' : 'Platten'} · ${data.totals.plays} gespielte Songs`
+        ? (data.totals.albums === 1 ? t('1 record') : t('{n} records', { n: data.totals.albums }))
+          + ' · ' + t('{n} songs played', { n: data.totals.plays })
         : '';
       // keep the selection, but jump to the record on the platter when it changes
       const focus = focusId ?? (playingChanged && current ? current : selected);
