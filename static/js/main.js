@@ -4,6 +4,7 @@ import { startStatusPolling } from './dashboard/status.js';
 import { announceSideEnd } from './dashboard/notify.js';
 import { createCollection } from './dashboard/collection.js';
 import { createMemoryPanel } from './dashboard/memory.js';
+import { ask } from './dashboard/dialogs.js';
 
 const $ = sel => document.querySelector(sel);
 
@@ -306,8 +307,9 @@ $('#open-settings').addEventListener('click', e => {
   e.preventDefault();
   openSettings();
 });
-const closeSettings = () => {
-  if (settingsUi?.isDirty() && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
+const closeSettings = async () => {
+  if (settingsUi?.isDirty() && !await ask('Ungespeicherte Änderungen verwerfen?',
+    'Du hast Einstellungen geändert, aber noch nicht gespeichert.', { ok: 'Verwerfen', cancel: 'Weiter bearbeiten', danger: true })) return false;
   settingsUi?.discard();
   settingsDialog.close();
   return true;

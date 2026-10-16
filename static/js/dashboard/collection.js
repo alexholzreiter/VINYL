@@ -1,6 +1,8 @@
 // "Deine Plattensammlung": every recognised record in a coverflow, with play counts
 // and the favourite song. Data comes from /api/collection and lives on the Pi.
 
+import { ask, tell } from './dialogs.js';
+
 const relative = new Intl.RelativeTimeFormat('de', { numeric: 'auto' });
 function ago(timestamp) {
   const seconds = (timestamp * 1000 - Date.now()) / 1000;
@@ -176,7 +178,9 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       go.addEventListener('click', async () => {
         const target = albums.find(a => a.id === Number(select.value));
         if (!target) return;
-        if (!confirm(`Alle Songs von „${album.title}“ nach „${target.title}“ verschieben? Wiedergaben werden addiert, gelernte Songs bleiben im Gedächtnis.`)) return;
+        if (!await ask(`„${album.title}“ mit „${target.title}“ zusammenführen?`,
+          `Alle Songs wandern nach „${target.title}“. Wiedergaben werden addiert, gelernte Songs bleiben im Gedächtnis, `
+          + `und VINYL merkt sich den alten Namen für künftige Erkennungen.`, { ok: 'Zusammenführen' })) return;
         if (await send(`api/collection/${album.id}/merge`, { into: target.id })) { editing = null; await refresh(target.id); }
       });
       row.append(select, go);
@@ -201,9 +205,11 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       drop.setAttribute('aria-label', `„${song.title}“ löschen`);
       drop.addEventListener('click', async () => {
         const last = album.tracks.length === 1;
-        if (!confirm(`„${song.title}“ aus der Sammlung löschen?\n${times(song.plays)} gezählte Wiedergabe${song.plays === 1 ? '' : 'n'}`
+        if (!await ask(`„${song.title}“ löschen?`,
+          `${song.plays} gezählte Wiedergabe${song.plays === 1 ? '' : 'n'}`
           + `${song.remembered ? ' und das Gelernte im Gedächtnis' : ''} gehen verloren.`
-          + `${last ? `\nEs ist der letzte Song – die Platte „${album.title}“ verschwindet damit.` : ''}`)) return;
+          + `${last ? ` Es ist der letzte Song: Die Platte „${album.title}“ verschwindet damit.` : ''}`,
+          { ok: 'Löschen', danger: true })) return;
         if (await send(`api/collection/tracks/${song.id}`, null, 'DELETE')) {
           if (last) editing = null;
           await refresh(last ? undefined : album.id);
@@ -254,7 +260,8 @@ export function createCollection(root, { onNeedsLogin } = {}) {
           return;
         }
         const differs = offer.title && offer.title.trim().toLowerCase() !== album.title.trim().toLowerCase();
-        if (differs && confirm(`Die Platte auch in „${offer.title}“${offer.year ? ` (${offer.year})` : ''} umbenennen?`)) {
+        if (differs && await ask('Cover übernommen', `Soll die Platte auch „${offer.title}“${offer.year ? ` (${offer.year})` : ''} heißen?`,
+                                 { ok: 'Umbenennen', cancel: 'Name behalten' })) {
           await rename(album, offer.title, offer.year ?? album.year ?? '');
         } else {
           await refresh(album.id);
@@ -271,23 +278,25 @@ export function createCollection(root, { onNeedsLogin } = {}) {
       body: body == null ? undefined : JSON.stringify(body),
     });
     if (r.status === 401) {
-      alert('Zum Bearbeiten der Sammlung bitte in den Einstellungen anmelden.');
-      onNeedsLogin?.();
+      await needsLogin();
       return false;
     }
-    if (!r.ok) { alert(`Das hat nicht geklappt (${r.status}).`); return false; }
+    if (!r.ok) { await tell('Das hat nicht geklappt', `Der Pi hat mit Fehler ${r.status} geantwortet.`); return false; }
     return r;
   }
 
+  async function needsLogin() {
+    if (await ask('Anmeldung nötig', 'Die Sammlung kann nur der Admin bearbeiten. Melde dich in den Einstellungen an.',
+                  { ok: 'Anmelden' })) onNeedsLogin?.();
+  }
+
   async function removeAlbum(album) {
-    if (!confirm(`„${album.title}“ von ${album.artist} aus der Sammlung entfernen?\nAlle ${album.plays} gezählten Wiedergaben werden gelöscht.`)) return;
+    if (!await ask(`„${album.title}“ entfernen?`,
+                   `Die Platte von ${album.artist} verschwindet aus der Sammlung, alle ${album.plays} gezählten Wiedergaben werden gelöscht.`,
+                   { ok: 'Entfernen', danger: true })) return;
     const r = await fetch(`api/collection/${album.id}`, { method: 'DELETE', headers: { 'X-Vinyl': '1' }, credentials: 'same-origin' });
-    if (r.status === 401) {
-      alert('Zum Entfernen bitte in den Einstellungen anmelden.');
-      onNeedsLogin?.();
-      return;
-    }
-    if (!r.ok && r.status !== 404) return alert(`Entfernen fehlgeschlagen (${r.status}).`);
+    if (r.status === 401) return needsLogin();
+    if (!r.ok && r.status !== 404) return tell('Entfernen fehlgeschlagen', `Der Pi hat mit Fehler ${r.status} geantwortet.`);
     await refresh();
   }
 

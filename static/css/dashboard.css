@@ -702,3 +702,18 @@ body:has(.settings-dialog[open]) { overflow: hidden; }
   .masthead-buttons { gap: 6px; }
   .memory-progress { flex-wrap: wrap; }
 }
+
+/* ── our own confirm / alert ──────────────────────────────────────────────── */
+.ask-dialog {
+  width: min(440px, calc(100vw - 32px)); padding: 0; color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: 20px;
+  background: radial-gradient(500px 260px at 20% -20%, var(--bg-warm), transparent 70%), var(--bg);
+  box-shadow: 0 40px 120px rgba(0, 0, 0, .75);
+}
+.ask-dialog::backdrop { background: rgba(5, 5, 7, .6); backdrop-filter: blur(4px); }
+.ask-dialog[open] { animation: cover-in .2s ease; }
+.ask-body { margin: 0; padding: 24px 24px 20px; display: grid; gap: 12px; }
+.ask-title { margin: 0; font: 400 22px/1.25 var(--serif); overflow-wrap: anywhere; }
+.ask-text { margin: 0; color: #c9c5be; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.primary-button.is-danger { background: linear-gradient(180deg, #e9735f, #c2442f); color: #fff; box-shadow: none; }

@@ -1,6 +1,8 @@
 // "Gedächtnis": every song VINYL has learned, how much of it is known, and a file
 // to take the memory along (backup, or another VINYL). Data: /api/memory.
 
+import { ask } from './dialogs.js';
+
 const relative = new Intl.RelativeTimeFormat('de', { numeric: 'auto' });
 function ago(timestamp) {
   const seconds = (timestamp * 1000 - Date.now()) / 1000;
@@ -109,7 +111,9 @@ export function createMemoryPanel(dialog, { onNeedsLogin, onChange } = {}) {
     forget.title = 'Vergessen';
     forget.setAttribute('aria-label', `„${song.title}“ vergessen`);
     forget.addEventListener('click', async () => {
-      if (!confirm(`„${song.title}“ vergessen?\nDer Song bleibt in der Sammlung. VINYL lernt ihn beim nächsten Erkennen neu.`)) return;
+      if (!await ask(`„${song.title}“ vergessen?`,
+                     'Der Song bleibt in der Sammlung. VINYL lernt ihn beim nächsten Erkennen neu.',
+                     { ok: 'Vergessen', danger: true })) return;
       const r = await call(`api/memory/${song.id}`, { method: 'DELETE' });
       if (r?.ok) { await load(); onChange?.(); }
     });
