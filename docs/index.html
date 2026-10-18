@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en" data-lang="en"
       data-title-en="VINYL – your turntable, live on every screen"
-      data-title-de="VINYL – dein Plattenspieler, live auf jedem Bildschirm">
+      data-title-de="VINYL – dein Plattenspieler, live auf jedem Bildschirm"
+      data-description-en="Stream your record player to every screen at home: a 3D turntable, analogue VU meters, song recognition that learns your records, a record collection – and VINYL Deck for Apple TV."
+      data-description-de="Dein Plattenspieler auf jedem Bildschirm zu Hause: 3D-Plattenspieler, analoge VU-Meter, Titelerkennung, die deine Platten lernt, eine Plattensammlung – und VINYL Deck für Apple TV.">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,17 +11,219 @@
   <meta name="theme-color" content="#0b0b0d">
   <title>VINYL – your turntable, live on every screen</title>
   <meta name="description" content="Stream your record player to every screen at home: a 3D turntable, analogue VU meters, song recognition that learns your records, a record collection – and VINYL Deck for Apple TV.">
-  <meta name="description" data-lang="en" content="Stream your record player to every screen at home: a 3D turntable, analogue VU meters, song recognition that learns your records, a record collection – and VINYL Deck for Apple TV.">
-  <meta name="description" data-lang="de" content="Dein Plattenspieler auf jedem Bildschirm zu Hause: 3D-Plattenspieler, analoge VU-Meter, Titelerkennung, die deine Platten lernt, eine Plattensammlung – und VINYL Deck für Apple TV.">
   <meta property="og:title" content="VINYL – your turntable, live on every screen">
   <meta property="og:description" content="Open source for the Raspberry Pi: 3D turntable, VU meters, song recognition, record collection. Plus VINYL Deck for Apple TV.">
   <meta property="og:image" content="https://vinyl.klickwerk.digital/images/social-preview.jpg">
   <meta property="og:url" content="https://vinyl.klickwerk.digital/">
   <link rel="canonical" href="https://vinyl.klickwerk.digital/">
+  <link rel="alternate" hreflang="en" href="https://vinyl.klickwerk.digital/?lang=en">
+  <link rel="alternate" hreflang="de" href="https://vinyl.klickwerk.digital/?lang=de">
+  <link rel="alternate" hreflang="x-default" href="https://vinyl.klickwerk.digital/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="site/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site/site.css">
   <script src="site/site.js"></script>
+  <!-- schema -->
+  <script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://vinyl.klickwerk.digital/#website",
+   "url": "https://vinyl.klickwerk.digital/",
+   "name": "VINYL",
+   "inLanguage": [
+    "en",
+    "de"
+   ],
+   "publisher": {
+    "@id": "https://vinyl.klickwerk.digital/#publisher"
+   }
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://vinyl.klickwerk.digital/#publisher",
+   "name": "klickwerk",
+   "url": "https://klickwerk.digital",
+   "logo": "https://vinyl.klickwerk.digital/site/appletv-icon.png",
+   "contactPoint": {
+    "@type": "ContactPoint",
+    "contactType": "customer support",
+    "email": "laura@klickwerk.digital",
+    "url": "https://vinyl.klickwerk.digital/#faq",
+    "availableLanguage": [
+     "en",
+     "de"
+    ]
+   }
+  },
+  {
+   "@type": "SoftwareApplication",
+   "name": "VINYL",
+   "url": "https://vinyl.klickwerk.digital/",
+   "applicationCategory": "MultimediaApplication",
+   "operatingSystem": "Raspberry Pi OS, Debian, Ubuntu",
+   "description": "Open-source software that streams a turntable from a Raspberry Pi to every screen at home, with a 3D turntable, analogue VU meters, song recognition that learns your records and a record collection.",
+   "license": "https://opensource.org/licenses/MIT",
+   "isAccessibleForFree": true,
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "EUR"
+   },
+   "codeRepository": "https://github.com/alexholzreiter/VINYL",
+   "sameAs": [
+    "https://github.com/alexholzreiter/VINYL"
+   ],
+   "screenshot": "https://vinyl.klickwerk.digital/images/dashboard.jpg",
+   "publisher": {
+    "@id": "https://vinyl.klickwerk.digital/#publisher"
+   }
+  },
+  {
+   "@type": "SoftwareApplication",
+   "name": "VINYL Deck",
+   "url": "https://vinyl.klickwerk.digital/#appletv",
+   "applicationCategory": "MultimediaApplication",
+   "operatingSystem": "tvOS 26",
+   "description": "Apple TV app for VINYL: finds your turntable on the network, plays the music through your TV and shows a 3D turntable with the current song.",
+   "image": "https://vinyl.klickwerk.digital/site/appletv-icon.png",
+   "screenshot": "https://vinyl.klickwerk.digital/site/appletv-en-1.jpg",
+   "publisher": {
+    "@id": "https://vinyl.klickwerk.digital/#publisher"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://vinyl.klickwerk.digital/#faq",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Do I need a Raspberry Pi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes – or another small Linux computer next to the turntable. It turns the analogue sound into a stream and runs VINYL. Without it there is nothing to show; the Apple TV app on its own only plays its demo."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "My turntable has no USB. Does it work?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. VINYL doesn't need USB on the turntable: its audio output goes into a small USB audio interface on the Pi. If your turntable has no built-in phono preamp, put one in between – or use an interface that includes one."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How hard is the setup?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "If you have used a terminal before, about an hour: install DarkIce and Icecast, then VINYL with a few commands from the README. After that everything happens in the browser – including a short welcome tour."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What does it cost?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "VINYL itself is free and open source (MIT licence). Hardware: a Raspberry Pi and a USB audio interface, if you don't have them. Song recognition for new records uses AudD or ACRCloud with their own prices after the free quota. VINYL keeps that low: it follows the record's track list and learns every song, so records you've played before cost nothing. VINYL Deck for Apple TV is a one-time 9,99 €."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How does VINYL know which song is playing?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Shortly after a new song starts, it sends a few seconds of audio to the service you chose. Then it follows the record's track list from MusicBrainz and learns the song. Next time it recognises the song from its own memory – without the internet."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What if a song is recognised wrongly?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Press “Wrong song?” in the browser or in the Apple TV menu. VINYL forgets it, doesn't learn it and asks again – without the service that got it wrong. VINYL also only learns songs that are confirmed, so mistakes don't settle in."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does it work without the internet?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Streaming, the turntable, the VU meters, the collection and songs from the memory work offline. Only recognising new records and fetching their covers need the internet."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Do 45s and auto-return turntables work?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. VINYL hears the run-out groove at 33⅓ and 45 rpm. For turntables that lift the arm by themselves, switch on “Auto-return” in the settings."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which Apple TV do I need?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Any Apple TV with tvOS 26 or later. Apple TV 4K models show the full 3D turntable (shadows adjustable for older models); the Apple TV HD shows a simplified, spinning record."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does VINYL Deck work without VINYL on a Raspberry Pi?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Only as a demo. The app shows and plays your turntable – for that it needs the free VINYL server in the same network. Without one, “Try the demo” plays a song by the band Anygood and shows every feature."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can I listen when I'm not at home?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "VINYL is built for your home network and finds your turntable there. From outside you'd need your own VPN to your home network – VINYL deliberately doesn't open anything to the internet."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Several turntables?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "One Raspberry Pi per turntable. The Apple TV app lists every VINYL it finds, and you can switch from the menu."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What data leaves my home?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Only short audio snippets to the recognition service you set up, and lookups for track lists and covers (MusicBrainz, Deezer, iTunes). Nothing goes to us. VINYL Deck collects no data at all – no account, no analytics."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is it really open source?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "The VINYL server and dashboard: yes, MIT licence, on GitHub. VINYL Deck for Apple TV is a paid app; buying it supports the open-source project."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Where do I get help?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Open an issue on GitHub – for the server, the dashboard and VINYL Deck alike."
+     }
+    }
+   ]
+  }
+ ]
+}
+  </script>
+  <!-- /schema -->
 </head>
 <body>
   <header class="nav">

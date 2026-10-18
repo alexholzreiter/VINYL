@@ -12,8 +12,8 @@
     root.lang = lang;
     const title = root.dataset[`title${lang === 'de' ? 'De' : 'En'}`];
     if (title) document.title = title;
-    const description = document.querySelector(`meta[name="description"][data-lang="${lang}"]`);
-    if (description) document.querySelector('meta[name="description"]:not([data-lang])')?.setAttribute('content', description.content);
+    const description = root.dataset[`description${lang === 'de' ? 'De' : 'En'}`];
+    if (description) document.querySelector('meta[name="description"]')?.setAttribute('content', description);
     document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', String(b.value === lang)));
   }
   apply(pick);                                                         // before the page paints
