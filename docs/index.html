@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en" data-lang="en"
+      data-title-en="VINYL – your turntable, live on every screen"
+      data-title-de="VINYL – dein Plattenspieler, live auf jedem Bildschirm">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0b0d">
+  <title>VINYL – your turntable, live on every screen</title>
+  <meta name="description" content="Stream your record player to every screen at home: a 3D turntable, analogue VU meters, song recognition that learns your records, a record collection – and VINYL Deck for Apple TV.">
+  <meta name="description" data-lang="en" content="Stream your record player to every screen at home: a 3D turntable, analogue VU meters, song recognition that learns your records, a record collection – and VINYL Deck for Apple TV.">
+  <meta name="description" data-lang="de" content="Dein Plattenspieler auf jedem Bildschirm zu Hause: 3D-Plattenspieler, analoge VU-Meter, Titelerkennung, die deine Platten lernt, eine Plattensammlung – und VINYL Deck für Apple TV.">
+  <meta property="og:title" content="VINYL – your turntable, live on every screen">
+  <meta property="og:description" content="Open source for the Raspberry Pi: 3D turntable, VU meters, song recognition, record collection. Plus VINYL Deck for Apple TV.">
+  <meta property="og:image" content="https://alexholzreiter.github.io/VINYL/images/social-preview.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="site/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site/site.css">
+  <script src="site/site.js"></script>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap">
+      <a class="wordmark" href="#top">VINYL</a>
+      <nav class="nav-links">
+        <a href="#how"><span lang="en">How it works</span><span lang="de">So funktioniert's</span></a>
+        <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a>
+        <a href="#appletv">Apple TV</a>
+        <a href="#needs"><span lang="en">What you need</span><span lang="de">Voraussetzungen</span></a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="lang" role="group" aria-label="Language / Sprache">
+        <button type="button" value="en" aria-pressed="true">EN</button>
+        <button type="button" value="de" aria-pressed="false">DE</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ── hero ── -->
+    <section class="hero">
+      <div class="wrap">
+        <p class="kicker"><span lang="en">Open source · Raspberry Pi · Apple TV</span><span lang="de">Open Source · Raspberry Pi · Apple TV</span></p>
+        <h1>VINYL</h1>
+        <p class="tagline"><span lang="en">Your turntable, live on every screen.</span><span lang="de">Dein Plattenspieler, live auf jedem Bildschirm.</span></p>
+        <p class="lead">
+          <span lang="en">A small Raspberry Pi next to your record player streams every side to your home – with a 3D turntable that plays along, analogue VU meters, the song and its cover, and a record collection that fills itself.</span>
+          <span lang="de">Ein kleiner Raspberry Pi neben dem Plattenspieler streamt jede Plattenseite in dein Zuhause – mit einem 3D-Plattenspieler, der mitläuft, analogen VU-Metern, Titel und Cover jedes Songs und einer Plattensammlung, die sich von selbst füllt.</span>
+        </p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/alexholzreiter/VINYL">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg>
+            <span lang="en">Get VINYL – free</span><span lang="de">VINYL holen – kostenlos</span>
+          </a>
+          <a class="button ghost" href="#appletv"><span lang="en">VINYL Deck for Apple TV</span><span lang="de">VINYL Deck für Apple TV</span></a>
+        </div>
+        <div class="hero-shot">
+          <img src="images/dashboard.jpg" width="2000" height="1250"
+               alt="VINYL dashboard: a 3D turntable playing a record, the song with its cover, analogue VU meters and stream status">
+        </div>
+      </div>
+    </section>
+
+    <!-- ── how it works ── -->
+    <section id="how">
+      <div class="wrap">
+        <p class="kicker"><span lang="en">How it works</span><span lang="de">So funktioniert's</span></p>
+        <h2><span lang="en">From the groove to every screen.</span><span lang="de">Von der Rille auf jeden Bildschirm.</span></h2>
+        <p class="lead"><span lang="en">Your records stay analogue. VINYL only listens in and shares what's playing in your home network.</span><span lang="de">Deine Platten bleiben analog. VINYL hört nur mit und teilt, was gerade läuft, in deinem Heimnetz.</span></p>
+        <ol class="flow">
+          <li><h3><span lang="en">Turntable</span><span lang="de">Plattenspieler</span></h3>
+            <p><span lang="en">Any record player with a line output – or a phono preamp in between.</span><span lang="de">Jeder Plattenspieler mit Line-Ausgang – oder mit Phono-Vorverstärker dazwischen.</span></p></li>
+          <li><h3><span lang="en">USB audio</span><span lang="de">USB-Audio</span></h3>
+            <p><span lang="en">A small USB audio interface brings the sound into the Raspberry Pi.</span><span lang="de">Ein kleines USB-Audio-Interface bringt den Ton in den Raspberry Pi.</span></p></li>
+          <li><h3>Raspberry Pi</h3>
+            <p><span lang="en">Streams the music (DarkIce, Icecast) and runs VINYL: detection, recognition, collection, memory.</span><span lang="de">Streamt die Musik (DarkIce, Icecast) und betreibt VINYL: Erkennung, Titel, Sammlung, Gedächtnis.</span></p></li>
+          <li><h3><span lang="en">Every screen</span><span lang="de">Jeder Bildschirm</span></h3>
+            <p><span lang="en">Browser, phone, tablet – and the TV with VINYL Deck for Apple TV.</span><span lang="de">Browser, Handy, Tablet – und der Fernseher mit VINYL Deck für Apple TV.</span></p></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ── features ── -->
+    <section id="features">
+      <div class="wrap">
+        <p class="kicker"><span lang="en">Features</span><span lang="de">Funktionen</span></p>
+        <h2><span lang="en">Feels like the real thing.</span><span lang="de">Fühlt sich an wie echt.</span></h2>
+        <div class="features">
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24"><circle cx="10" cy="13" r="8"/><circle cx="10" cy="13" r="2.5"/><path d="M15 3l5 2-4 9"/></svg></div>
+            <h3><span lang="en">A 3D turntable that plays along</span><span lang="de">3D-Plattenspieler, der mitläuft</span></h3>
+            <p><span lang="en">The tonearm lowers when you drop the needle, rides the run-out groove at the end of a side and turns the record over with you.</span><span lang="de">Der Tonarm senkt sich, wenn du die Nadel auflegst, läuft am Seitenende in die Auslaufrille und wendet die Platte mit dir.</span></p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 0 1 16 0"/><path d="M12 18l4-6"/><path d="M4 18h16"/></svg></div>
+            <h3><span lang="en">Analogue VU meters</span><span lang="de">Analoge VU-Meter</span></h3>
+            <p><span lang="en">Needles with real ballistics, in sync with what comes out of your speakers.</span><span lang="de">Nadeln mit echter Trägheit, im Takt mit dem, was aus deinen Lautsprechern kommt.</span></p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/></svg></div>
+            <h3><span lang="en">Knows every song</span><span lang="de">Kennt jeden Song</span></h3>
+            <p><span lang="en">Title, artist, album and cover – recognised with AudD or ACRCloud, then followed along the record's track list.</span><span lang="de">Titel, Künstler, Album und Cover – erkannt mit AudD oder ACRCloud, danach entlang der Titelliste der Platte verfolgt.</span></p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24"><path d="M9.6 4.2a3 3 0 0 0-5 2.3 3.1 3.1 0 0 0-1.4 5.2 3.1 3.1 0 0 0 1.6 4.9 3 3 0 0 0 4.8 2.9zM14.4 4.2a3 3 0 0 1 5 2.3 3.1 3.1 0 0 1 1.4 5.2 3.1 3.1 0 0 1-1.6 4.9 3 3 0 0 1-4.8 2.9z"/></svg></div>
+            <h3><span lang="en">Learns your records</span><span lang="de">Lernt deine Platten</span></h3>
+            <p><span lang="en">Every song recognised for sure is learned. Next time VINYL knows it by itself – free and offline.</span><span lang="de">Jeder sicher erkannte Song wird gelernt. Beim nächsten Mal erkennt VINYL ihn selbst – kostenlos und offline.</span></p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="11" height="14" rx="1"/><path d="M17 6v12M20 7v10"/></svg></div>
+            <h3><span lang="en">Your record collection</span><span lang="de">Deine Plattensammlung</span></h3>
+            <p><span lang="en">Every record you play lands in a coverflow – with play counts, your favourite song and tools to tidy it up.</span><span lang="de">Jede gespielte Platte landet in einem Coverflow – mit Wiedergaben, Lieblingslied und Werkzeugen zum Aufräumen.</span></p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></div>
+            <h3><span lang="en">Knows when a side ends</span><span lang="de">Merkt, wenn die Seite zu Ende ist</span></h3>
+            <p><span lang="en">VINYL hears the run-out groove or the auto-return and chimes: time to turn the record over.</span><span lang="de">VINYL hört die Auslaufrille oder die Endabschaltung und meldet sich mit einem Gong: Zeit zum Umdrehen.</span></p>
+          </article>
+        </div>
+        <div class="gallery">
+          <figure><img src="images/tour-grooves.jpg" width="1400" height="788" loading="lazy" alt="Camera gliding low over the grooves of the spinning record">
+            <figcaption><span lang="en">The camera tour – like a music video.</span><span lang="de">Die Kamerafahrt – wie im Musikvideo.</span></figcaption></figure>
+          <figure><img src="images/tour-label.jpg" width="1400" height="788" loading="lazy" alt="Top-down view of the spinning label">
+            <figcaption><span lang="en">The recognised cover spins on the label.</span><span lang="de">Das erkannte Cover dreht sich auf dem Label.</span></figcaption></figure>
+          <figure class="wide"><img src="images/collection.jpg" width="1800" height="1125" loading="lazy" alt="Coverflow of played records with play counts and favourite song, next to the stream status">
+            <figcaption><span lang="en">Your collection fills itself while you listen.</span><span lang="de">Deine Sammlung füllt sich beim Hören von selbst.</span></figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Apple TV ── -->
+    <section id="appletv" class="appletv">
+      <div class="wrap">
+        <div class="appletv-head">
+          <div>
+            <p class="kicker">VINYL Deck · Apple TV</p>
+            <h2><span lang="en">Your turntable on the big screen.</span><span lang="de">Dein Plattenspieler auf dem großen Bildschirm.</span></h2>
+            <p class="lead"><span lang="en">VINYL Deck finds your VINYL on the network, plays the music through your TV or AirPlay speakers and shows the 3D turntable with the song as a music-video caption.</span><span lang="de">VINYL Deck findet dein VINYL im Netzwerk, spielt die Musik über Fernseher oder AirPlay-Lautsprecher und zeigt den 3D-Plattenspieler mit dem Song wie im Musikvideo.</span></p>
+            <ul class="checks">
+              <li><span lang="en">Finds your turntable automatically – no IP addresses</span><span lang="de">Findet deinen Plattenspieler automatisch – ohne IP-Adressen</span></li>
+              <li><span lang="en">Live sound with VU meters, always in sync</span><span lang="de">Live-Ton mit VU-Metern, immer im Takt</span></li>
+              <li><span lang="en">Status at a glance: recognising, learning, from memory, side ended</span><span lang="de">Status auf einen Blick: erkennt, lernt, aus dem Gedächtnis, Seite zu Ende</span></li>
+              <li><span lang="en">“Wrong song?” right from the remote</span><span lang="de">„Falsch erkannt?“ direkt mit der Fernbedienung</span></li>
+              <li><span lang="en">A demo with a real song – try it without a turntable</span><span lang="de">Demo mit echtem Song – ausprobieren ohne Plattenspieler</span></li>
+            </ul>
+            <div class="price">
+              <strong>9,99 €</strong>
+              <span class="pill"><span lang="en">Coming soon to the App Store</span><span lang="de">Bald im App Store</span></span>
+            </div>
+            <p class="muted"><span lang="en">One-time purchase, no subscription, no tracking. It supports the free, open-source VINYL.</span><span lang="de">Einmalkauf, kein Abo, kein Tracking. Damit unterstützt du das kostenlose, quelloffene VINYL.</span></p>
+          </div>
+          <img class="appletv-icon" src="site/appletv-icon.png" width="800" height="480" alt="VINYL Deck app icon: a record with a gold label and a chrome tonearm">
+        </div>
+        <div class="shots">
+          <img lang="en" src="site/appletv-en-1.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: your turntable, live on your TV">
+          <img lang="de" src="site/appletv-de-1.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: dein Plattenspieler, live auf dem Fernseher">
+          <img lang="en" src="site/appletv-en-2.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: right down in the groove">
+          <img lang="de" src="site/appletv-de-2.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: ganz nah an der Rille">
+          <img lang="en" src="site/appletv-en-3.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: the cover spins along">
+          <img lang="de" src="site/appletv-de-3.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: das Cover dreht sich mit">
+          <img lang="en" src="site/appletv-en-5.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: all on your remote">
+          <img lang="de" src="site/appletv-de-5.jpg" width="1600" height="900" loading="lazy" alt="VINYL Deck: alles auf der Fernbedienung">
+        </div>
+      </div>
+    </section>
+
+    <!-- ── requirements ── -->
+    <section id="needs">
+      <div class="wrap">
+        <p class="kicker"><span lang="en">What you need</span><span lang="de">Voraussetzungen</span></p>
+        <h2><span lang="en">Four things – most of them you probably have.</span><span lang="de">Vier Dinge – die meisten hast du vermutlich schon.</span></h2>
+        <div class="needs">
+          <div class="need">
+            <h3><span lang="en">Turntable</span><span lang="de">Plattenspieler</span></h3>
+            <ul>
+              <li><span lang="en">With a <strong>line output</strong> (built-in phono preamp), or</span><span lang="de">Mit <strong>Line-Ausgang</strong> (eingebauter Phono-Vorverstärker) oder</span></li>
+              <li><span lang="en">a <strong>phono preamp</strong> between turntable and USB audio</span><span lang="de">einem <strong>Phono-Vorverstärker</strong> zwischen Plattenspieler und USB-Audio</span></li>
+              <li><span class="muted"><span lang="en">Auto-return or manual – VINYL handles both.</span><span lang="de">Mit Endabschaltung oder ohne – VINYL kann beides.</span></span></li>
+            </ul>
+          </div>
+          <div class="need">
+            <h3><span lang="en">USB audio interface</span><span lang="de">USB-Audio-Interface</span></h3>
+            <ul>
+              <li><span lang="en">Any class-compliant USB audio input, e.g. one with the PCM2902 chip</span><span lang="de">Jeder USB-Audio-Eingang ohne Treiber, z. B. mit PCM2902-Chip</span></li>
+              <li><span class="muted"><span lang="en">Some models include a phono preamp – then you need nothing else.</span><span lang="de">Manche Modelle haben einen Phono-Vorverstärker eingebaut – dann brauchst du nichts weiter.</span></span></li>
+            </ul>
+          </div>
+          <div class="need">
+            <h3>Raspberry Pi</h3>
+            <ul>
+              <li><span lang="en">Raspberry Pi 3, 4 or 5 with Raspberry Pi OS (or any Debian/Ubuntu machine)</span><span lang="de">Raspberry Pi 3, 4 oder 5 mit Raspberry Pi OS (oder ein anderer Debian-/Ubuntu-Rechner)</span></li>
+              <li><span lang="en">In your home network (Wi-Fi or cable)</span><span lang="de">Im Heimnetz (WLAN oder Kabel)</span></li>
+              <li><span lang="en">VINYL, DarkIce and Icecast – all free, the <a href="https://github.com/alexholzreiter/VINYL#install-on-the-raspberry-pi">guide</a> takes about an hour</span><span lang="de">VINYL, DarkIce und Icecast – alles kostenlos, die <a href="https://github.com/alexholzreiter/VINYL#install-on-the-raspberry-pi">Anleitung</a> dauert etwa eine Stunde</span></li>
+            </ul>
+          </div>
+          <div class="need">
+            <h3><span lang="en">A screen</span><span lang="de">Ein Bildschirm</span></h3>
+            <ul>
+              <li><span lang="en">Any modern browser – computer, phone, tablet</span><span lang="de">Jeder aktuelle Browser – Computer, Handy, Tablet</span></li>
+              <li><span lang="en">For VINYL Deck: Apple TV with <strong>tvOS 26</strong> or later</span><span lang="de">Für VINYL Deck: Apple TV mit <strong>tvOS 26</strong> oder neuer</span></li>
+              <li><span class="muted"><span lang="en">Apple TV 4K shows the 3D turntable, Apple TV HD a simplified view.</span><span lang="de">Apple TV 4K zeigt den 3D-Plattenspieler, Apple TV HD eine vereinfachte Ansicht.</span></span></li>
+            </ul>
+          </div>
+          <div class="need optional">
+            <h3><span lang="en">Optional: song recognition</span><span lang="de">Optional: Titelerkennung</span></h3>
+            <ul>
+              <li><span lang="en">An API key from <a href="https://audd.io">AudD</a> (300 requests free) or <a href="https://www.acrcloud.com">ACRCloud</a> (free trial)</span><span lang="de">Ein API-Key von <a href="https://audd.io">AudD</a> (300 Anfragen gratis) oder <a href="https://www.acrcloud.com">ACRCloud</a> (Testphase gratis)</span></li>
+              <li><span class="muted"><span lang="en">Without a key, everything else works – just without song titles.</span><span lang="de">Ohne Key funktioniert alles andere – nur ohne Songtitel.</span></span></li>
+            </ul>
+          </div>
+          <div class="need optional">
+            <h3><span lang="en">Optional: a little gain</span><span lang="de">Optional: etwas Verstärkung</span></h3>
+            <ul>
+              <li><span lang="en">Quiet USB inputs can be raised in software – see the README.</span><span lang="de">Leise USB-Eingänge lassen sich per Software anheben – siehe README.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── FAQ ── -->
+    <section id="faq">
+      <div class="wrap">
+        <p class="kicker">FAQ</p>
+        <h2><span lang="en">Questions, answered.</span><span lang="de">Fragen und Antworten.</span></h2>
+        <div class="faq">
+          <p class="faq-group"><span lang="en">Before you start</span><span lang="de">Bevor du loslegst</span></p>
+          <details>
+            <summary><span lang="en">Do I need a Raspberry Pi?</span><span lang="de">Brauche ich einen Raspberry Pi?</span></summary>
+            <div><p><span lang="en">Yes – or another small Linux computer next to the turntable. It turns the analogue sound into a stream and runs VINYL. Without it there is nothing to show; the Apple TV app on its own only plays its demo.</span><span lang="de">Ja – oder einen anderen kleinen Linux-Rechner neben dem Plattenspieler. Er macht aus dem analogen Ton einen Stream und betreibt VINYL. Ohne ihn gibt es nichts anzuzeigen; die Apple-TV-App allein spielt nur ihre Demo.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">My turntable has no USB. Does it work?</span><span lang="de">Mein Plattenspieler hat kein USB. Geht das trotzdem?</span></summary>
+            <div><p><span lang="en">Yes. VINYL doesn't need USB on the turntable: its audio output goes into a small USB audio interface on the Pi. If your turntable has no built-in phono preamp, put one in between – or use an interface that includes one.</span><span lang="de">Ja. VINYL braucht kein USB am Plattenspieler: Sein Audio-Ausgang geht in ein kleines USB-Audio-Interface am Pi. Hat dein Plattenspieler keinen eingebauten Phono-Vorverstärker, kommt einer dazwischen – oder du nimmst ein Interface mit eingebautem.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">How hard is the setup?</span><span lang="de">Wie aufwendig ist die Einrichtung?</span></summary>
+            <div><p><span lang="en">If you have used a terminal before, about an hour: install DarkIce and Icecast, then VINYL with a few commands from the README. After that everything happens in the browser – including a short welcome tour.</span><span lang="de">Wenn du schon einmal ein Terminal benutzt hast, etwa eine Stunde: DarkIce und Icecast installieren, dann VINYL mit ein paar Befehlen aus der README. Danach passiert alles im Browser – inklusive einer kurzen Einführung.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">What does it cost?</span><span lang="de">Was kostet das?</span></summary>
+            <div>
+              <p><span lang="en">VINYL itself is free and open source (MIT licence). Hardware: a Raspberry Pi and a USB audio interface, if you don't have them.</span><span lang="de">VINYL selbst ist kostenlos und Open Source (MIT-Lizenz). Hardware: ein Raspberry Pi und ein USB-Audio-Interface, falls du sie nicht schon hast.</span></p>
+              <p><span lang="en">Song recognition for new records uses AudD or ACRCloud with their own prices after the free quota. VINYL keeps that low: it follows the record's track list and learns every song, so records you've played before cost nothing. VINYL Deck for Apple TV is a one-time 9,99 €.</span><span lang="de">Die Titelerkennung neuer Platten nutzt AudD oder ACRCloud mit deren Preisen nach dem Gratis-Kontingent. VINYL hält das klein: Es folgt der Titelliste der Platte und lernt jeden Song, Platten, die du schon gespielt hast, kosten nichts mehr. VINYL Deck für Apple TV kostet einmalig 9,99 €.</span></p>
+            </div>
+          </details>
+
+          <p class="faq-group"><span lang="en">Songs and recognition</span><span lang="de">Songs und Erkennung</span></p>
+          <details>
+            <summary><span lang="en">How does VINYL know which song is playing?</span><span lang="de">Woher weiß VINYL, welcher Song läuft?</span></summary>
+            <div><p><span lang="en">Shortly after a new song starts, it sends a few seconds of audio to the service you chose. Then it follows the record's track list from MusicBrainz and learns the song. Next time it recognises the song from its own memory – without the internet.</span><span lang="de">Kurz nach dem Beginn eines Songs schickt es ein paar Sekunden Audio an den Dienst deiner Wahl. Danach folgt es der Titelliste der Platte von MusicBrainz und lernt den Song. Beim nächsten Mal erkennt es ihn aus dem eigenen Gedächtnis – ohne Internet.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">What if a song is recognised wrongly?</span><span lang="de">Was, wenn ein Song falsch erkannt wird?</span></summary>
+            <div><p><span lang="en">Press “Wrong song?” in the browser or in the Apple TV menu. VINYL forgets it, doesn't learn it and asks again – without the service that got it wrong. VINYL also only learns songs that are confirmed, so mistakes don't settle in.</span><span lang="de">Drück „Falsch erkannt?“ im Browser oder im Apple-TV-Menü. VINYL vergisst den Titel, lernt ihn nicht und fragt neu – ohne den Dienst, der sich geirrt hat. Außerdem lernt VINYL nur bestätigte Songs, damit sich Fehler nicht festsetzen.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">Does it work without the internet?</span><span lang="de">Funktioniert es ohne Internet?</span></summary>
+            <div><p><span lang="en">Streaming, the turntable, the VU meters, the collection and songs from the memory work offline. Only recognising new records and fetching their covers need the internet.</span><span lang="de">Stream, Plattenspieler, VU-Meter, Sammlung und Songs aus dem Gedächtnis funktionieren offline. Nur das Erkennen neuer Platten und ihre Cover brauchen Internet.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">Do 45s and auto-return turntables work?</span><span lang="de">Klappt das mit Singles und Plattenspielern mit Endabschaltung?</span></summary>
+            <div><p><span lang="en">Yes. VINYL hears the run-out groove at 33⅓ and 45 rpm. For turntables that lift the arm by themselves, switch on “Auto-return” in the settings.</span><span lang="de">Ja. VINYL hört die Auslaufrille bei 33⅓ und 45 Umdrehungen. Für Plattenspieler, die den Arm selbst abheben, schaltest du in den Einstellungen „Endabschaltung“ ein.</span></p></div>
+          </details>
+
+          <p class="faq-group">Apple TV</p>
+          <details>
+            <summary><span lang="en">Which Apple TV do I need?</span><span lang="de">Welches Apple TV brauche ich?</span></summary>
+            <div><p><span lang="en">Any Apple TV with tvOS 26 or later. Apple TV 4K models show the full 3D turntable (shadows adjustable for older models); the Apple TV HD shows a simplified, spinning record.</span><span lang="de">Jedes Apple TV mit tvOS 26 oder neuer. Apple TV 4K zeigt den vollen 3D-Plattenspieler (Schatten für ältere Modelle einstellbar); das Apple TV HD zeigt eine vereinfachte, sich drehende Platte.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">Does VINYL Deck work without VINYL on a Raspberry Pi?</span><span lang="de">Funktioniert VINYL Deck ohne VINYL auf einem Raspberry Pi?</span></summary>
+            <div><p><span lang="en">Only as a demo. The app shows and plays your turntable – for that it needs the free VINYL server in the same network. Without one, “Try the demo” plays a song by the band Anygood and shows every feature.</span><span lang="de">Nur als Demo. Die App zeigt und spielt deinen Plattenspieler – dafür braucht sie den kostenlosen VINYL-Server im selben Netz. Ohne ihn spielt „Demo ansehen“ einen Song der Band Anygood und zeigt alle Funktionen.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">Can I listen when I'm not at home?</span><span lang="de">Kann ich auch unterwegs hören?</span></summary>
+            <div><p><span lang="en">VINYL is built for your home network and finds your turntable there. From outside you'd need your own VPN to your home network – VINYL deliberately doesn't open anything to the internet.</span><span lang="de">VINYL ist fürs Heimnetz gebaut und findet deinen Plattenspieler dort. Von unterwegs bräuchtest du ein eigenes VPN ins Heimnetz – VINYL öffnet bewusst nichts ins Internet.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">Several turntables?</span><span lang="de">Mehrere Plattenspieler?</span></summary>
+            <div><p><span lang="en">One Raspberry Pi per turntable. The Apple TV app lists every VINYL it finds, and you can switch from the menu.</span><span lang="de">Ein Raspberry Pi pro Plattenspieler. Die Apple-TV-App zeigt jedes VINYL, das sie findet, und du wechselst über das Menü.</span></p></div>
+          </details>
+
+          <p class="faq-group"><span lang="en">Privacy</span><span lang="de">Datenschutz</span></p>
+          <details>
+            <summary><span lang="en">What data leaves my home?</span><span lang="de">Welche Daten verlassen mein Zuhause?</span></summary>
+            <div><p><span lang="en">Only short audio snippets to the recognition service you set up, and lookups for track lists and covers (MusicBrainz, Deezer, iTunes). Nothing goes to us. VINYL Deck collects no data at all – no account, no analytics.</span><span lang="de">Nur kurze Audio-Ausschnitte an den Erkennungsdienst, den du eingerichtet hast, und Abfragen nach Titellisten und Covern (MusicBrainz, Deezer, iTunes). Nichts geht an uns. VINYL Deck sammelt überhaupt keine Daten – kein Konto, keine Analyse.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">Is it really open source?</span><span lang="de">Ist das wirklich Open Source?</span></summary>
+            <div><p><span lang="en">The VINYL server and dashboard: yes, MIT licence, on GitHub. VINYL Deck for Apple TV is a paid app; buying it supports the open-source project.</span><span lang="de">Der VINYL-Server und das Dashboard: ja, MIT-Lizenz, auf GitHub. VINYL Deck für Apple TV ist eine kostenpflichtige App; mit dem Kauf unterstützt du das Open-Source-Projekt.</span></p></div>
+          </details>
+          <details>
+            <summary><span lang="en">Where do I get help?</span><span lang="de">Wo bekomme ich Hilfe?</span></summary>
+            <div><p><span lang="en">Open an issue on <a href="https://github.com/alexholzreiter/VINYL/issues">GitHub</a> – for the server, the dashboard and VINYL Deck alike.</span><span lang="de">Erstell ein Issue auf <a href="https://github.com/alexholzreiter/VINYL/issues">GitHub</a> – für Server, Dashboard und VINYL Deck gleichermaßen.</span></p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── closing ── -->
+    <section class="closing">
+      <div class="wrap">
+        <h2><span lang="en">Put on a record.</span><span lang="de">Leg eine Platte auf.</span></h2>
+        <p class="lead"><span lang="en">VINYL is free. Set it up this evening and listen along on every screen.</span><span lang="de">VINYL ist kostenlos. Heute Abend einrichten und auf jedem Bildschirm mithören.</span></p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/alexholzreiter/VINYL"><span lang="en">Get VINYL on GitHub</span><span lang="de">VINYL auf GitHub</span></a>
+          <a class="button ghost" href="#appletv"><span lang="en">VINYL Deck for Apple TV</span><span lang="de">VINYL Deck für Apple TV</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>VINYL · <span lang="en">open source, MIT licence</span><span lang="de">Open Source, MIT-Lizenz</span></span>
+      <nav>
+        <a href="https://github.com/alexholzreiter/VINYL">GitHub</a>
+        <a href="privacy.html"><span lang="en">Privacy</span><span lang="de">Datenschutz</span></a>
+        <a href="imprint.html"><span lang="en">Imprint</span><span lang="de">Impressum</span></a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
