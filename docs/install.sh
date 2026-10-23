@@ -55,6 +55,12 @@ main() {
   dpkg -s icecast2 >/dev/null 2>&1 && have_icecast=1
   [ -f /etc/darkice.cfg ] && have_darkice_cfg=1
   [ -f "$VINYL_DIR/app.py" ] && have_vinyl=1
+  local missing=() package
+  for package in "${PACKAGES[@]}"; do
+    dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'ok installed' || missing+=("$package")
+  done
+  local old_version=''
+  [ -n "$have_vinyl" ] && old_version=$(sed -n "s/^VERSION = '\(.*\)'.*/\1/p" "$VINYL_DIR/app.py" | head -n 1)
 
   # ── which release ──────────────────────────────────────────────────────────
   local url
@@ -81,15 +87,21 @@ main() {
   # ── what will happen ───────────────────────────────────────────────────────
   title "VINYL installer"
   echo "This will:"
-  echo "  • install from your system's package sources: ${PACKAGES[*]}"
-  echo "    (DarkIce and Icecast are separate open-source programs under the GNU GPL)"
+  if [ ${#missing[@]} -gt 0 ]; then
+    echo "  • install from your system's package sources: ${missing[*]}"
+    case " ${missing[*]} " in *" darkice "*|*" icecast2 "*)
+      echo "    (DarkIce and Icecast are separate open-source programs under the GNU GPL)" ;; esac
+  else
+    echo "  • all needed system packages are already installed"
+  fi
   if [ -n "$have_icecast" ]; then echo "  • keep your Icecast setup"
   else echo "  • set up Icecast with random passwords, reachable only on this computer"; fi
   if [ -n "$have_darkice_cfg" ]; then echo "  • keep your DarkIce setup (/etc/darkice.cfg)"
   elif [ -n "$DEVICE" ]; then echo "  • set up DarkIce to stream the audio input $DEVICE"
   elif ! command -v arecord >/dev/null; then echo "  • set up DarkIce for your USB audio input"
   else echo "  • skip DarkIce for now: no USB audio input found (plug it in and run this again)"; fi
-  if [ -n "$have_vinyl" ]; then echo "  • update VINYL in $VINYL_DIR to $VERSION (settings, collection and memory stay)"
+  if [ -n "$have_vinyl" ] && [ "v$old_version" = "$VERSION" ]; then echo "  • VINYL $VERSION is already installed in $VINYL_DIR – set it up again (settings, collection and memory stay)"
+  elif [ -n "$have_vinyl" ]; then echo "  • update VINYL in $VINYL_DIR${old_version:+ from v$old_version} to $VERSION (settings, collection and memory stay)"
   else echo "  • install VINYL $VERSION in $VINYL_DIR"; fi
   [ -n "$systemd" ] && echo "  • start Icecast, DarkIce and VINYL as services that start with the computer"
   echo
@@ -108,9 +120,11 @@ icecast2 icecast2/relaypassword password $(random_password)
 icecast2 icecast2/adminpassword password $(random_password)
 EOF
   fi
-  step "Installing packages (this can take a few minutes)"
-  sudo apt-get update -qq
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${PACKAGES[@]}" >/dev/null
+  if [ ${#missing[@]} -gt 0 ]; then
+    step "Installing ${missing[*]} (this can take a few minutes)"
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}" >/dev/null
+  fi
 
   if [ -z "$have_darkice_cfg" ] && [ -z "$DEVICE" ]; then
     DEVICE=$(pick_device "$YES") || true           # arecord may only be here now
@@ -226,9 +240,12 @@ EOF
   # ── done ───────────────────────────────────────────────────────────────────
   local ip
   ip=$(hostname -I 2>/dev/null | awk '{print $1}') || true
-  title "VINYL $VERSION is ready"
-  echo "  Open    http://$(hostname).local:$port${ip:+   or   http://$ip:$port}"
-  echo "  Then    put on a record, click the gear and set an admin password."
+  local name
+  name=$(hostname | tr '[:upper:]' '[:lower:]')
+  if [ -n "$have_vinyl" ]; then title "VINYL is up to date: $VERSION"
+  else title "VINYL $VERSION is ready"; fi
+  echo "  Open    http://$name.local:$port${ip:+   or   http://$ip:$port}"
+  [ -n "$have_vinyl" ] || echo "  Then    put on a record, click the gear and set an admin password."
   [ -f /etc/darkice.cfg ] || echo "  Audio   no USB audio input yet – plug it in and run this installer again."
   echo "  Update  run the same command again."
   echo "  TV      VINYL Deck for Apple TV finds it by itself: $STORE"
@@ -243,11 +260,12 @@ die()   { warn "$1"; exit 1; }
 random_password() { head -c 18 /dev/urandom | base64 | tr -d '/+=\n'; }
 
 # Ask on the terminal even when the script itself arrives through a pipe.
+has_tty() { (exec < /dev/tty) 2>/dev/null; }
 confirm() {
   [ -n "$2" ] && return 0
-  [ -r /dev/tty ] || return 0
-  local answer
-  read -r -p "$1 [Y/n] " answer < /dev/tty
+  has_tty || die "No terminal to ask on – run it again with --yes to go ahead."
+  local answer=''
+  read -r -p "$1 [Y/n] " answer < /dev/tty || true
   case $answer in [nN]*) return 1 ;; *) return 0 ;; esac
 }
 
@@ -259,14 +277,14 @@ pick_device() {
     arecord -l 2>/dev/null | sed -n 's/^card [0-9]*: \([^ ]*\) \[\(.*\)\], device \([0-9]*\):.*/\1|\2|\3/p' | grep -i usb || true)
   [ ${#lines[@]} -gt 0 ] || return 1
   local choice=1
-  if [ ${#lines[@]} -gt 1 ] && [ -z "$1" ] && [ -r /dev/tty ]; then
+  if [ ${#lines[@]} -gt 1 ] && [ -z "$1" ] && has_tty; then
     echo "Several USB audio inputs found:" > /dev/tty
     local i
     for i in "${!lines[@]}"; do
       IFS='|' read -r _ name _ <<< "${lines[$i]}"
       echo "  $((i + 1))) $name" > /dev/tty
     done
-    read -r -p "Which one is the turntable? [1] " choice < /dev/tty
+    read -r -p "Which one is the turntable? [1] " choice < /dev/tty || choice=1
     [[ $choice =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#lines[@]} ] || choice=1
   fi
   local card dev
