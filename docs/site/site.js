@@ -26,3 +26,15 @@
     try { localStorage.setItem('vinyl-site-lang', button.value); } catch { /* private mode */ }
   });
 })();
+
+// App Store badge: on a computer show a QR code to scan with the iPhone; on a phone or tablet go straight to the store.
+document.addEventListener('click', e => {
+  const badge = e.target.closest('[data-appstore]');
+  const dialog = document.getElementById('appstore-dialog');
+  if (!badge || !dialog?.showModal || matchMedia('(pointer: coarse)').matches) return;
+  e.preventDefault();
+  dialog.showModal();
+});
+document.addEventListener('click', e => {
+  if (e.target.matches?.('dialog.qr-dialog')) e.target.close();   // click on the backdrop
+});

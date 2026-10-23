@@ -1,6 +1,6 @@
 # VINYL
 
-> VINYL is free, open-source software (MIT licence) that streams a record player from a Raspberry Pi to every screen at home. It shows a 3D turntable, analogue VU meters, the song that is playing with cover, and a record collection that fills itself. VINYL Deck is the companion app for Apple TV (tvOS 26), a one-time purchase of 9.99 € on the App Store (coming soon).
+> VINYL is free, open-source software (MIT licence) that streams a record player from a Raspberry Pi to every screen at home. It shows a 3D turntable, analogue VU meters, the song that is playing with cover, and a record collection that fills itself. VINYL Deck is the companion app for Apple TV (tvOS 26), a one-time purchase of 9.99 € on the App Store: https://apps.apple.com/app/id6824310306
 
 The website is available in English and German (`?lang=en`, `?lang=de`).
 
@@ -18,6 +18,7 @@ The website is available in English and German (`?lang=en`, `?lang=de`).
 - [What you need](https://vinyl.klickwerk.digital/#needs): hardware and software requirements
 - [FAQ](https://vinyl.klickwerk.digital/#faq): setup, song recognition, Apple TV, privacy
 - [Privacy policy](https://vinyl.klickwerk.digital/privacy.html)
+- [VINYL Deck on the App Store](https://apps.apple.com/app/id6824310306): the Apple TV app
 - [Imprint](https://vinyl.klickwerk.digital/imprint.html)
 
 ## Source

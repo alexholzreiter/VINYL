@@ -733,3 +733,18 @@ body:has(.settings-dialog[open]) { overflow: hidden; }
 .ask-text { margin: 0; color: #c9c5be; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .primary-button.is-danger { background: linear-gradient(180deg, #e9735f, #c2442f); color: #fff; box-shadow: none; }
+
+/* ── VINYL Deck: App Store badge and QR code ──────────────────────────────── */
+.appstore { display: inline-block; line-height: 0; border-radius: 9px; transition: transform .15s; }
+.appstore:hover { transform: translateY(-1px); }
+.appstore img { height: 42px; width: auto; }
+.help-step .appstore { margin-top: 6px; }
+.footer-deck { display: block; margin-top: 14px; }
+.footer-deck .appstore img { height: 36px; opacity: .85; }
+.footer-deck .appstore:hover img { opacity: 1; }
+.appstore-dialog { width: min(360px, calc(100vw - 32px)); }
+.appstore-dialog .ask-body { text-align: center; justify-items: center; padding-top: 28px; }
+.appstore-dialog .ask-actions { justify-content: center; }
+.appstore-icon { width: 110px; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line-strong); }
+.appstore-qr { width: 200px; height: 200px; padding: 12px; background: #fff; border-radius: 14px; margin: 4px 0; }
+a.primary-button { text-decoration: none; display: inline-flex; align-items: center; }

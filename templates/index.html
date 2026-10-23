@@ -203,40 +203,48 @@
     </div>
     <div class="help-body">
       <section class="help-step" data-step="0">
-        <p class="help-kicker">{{ t('Step {n} of {total}', n=1, total=5) }}</p>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=1, total=6) }}</p>
         <h3>{{ t('Your turntable, live in the browser') }}</h3>
         <p>{{ t('VINYL streams what is playing on your turntable, shows it on a 3D turntable and recognises the songs. Press <strong>Play</strong> to listen along. Recognised records end up in your collection.')|safe }}</p>
         <p class="muted">{{ t('A few settings make pauses and side ends reliable. You need the admin password for them – you set it the first time you open the settings.') }}</p>
       </section>
       <section class="help-step" data-step="1" hidden>
-        <p class="help-kicker">{{ t('Step {n} of {total}', n=2, total=5) }}</p>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=2, total=6) }}</p>
         <h3>{{ t('Tonearm and side end') }}</h3>
         <p>{{ t('<strong>Does your turntable lift the arm by itself at the end of a side?</strong> (auto-return) Then switch on “Auto-return”: a long silence after a side of music counts as the side end. Without auto-return, VINYL hears the click of the run-out groove.')|safe }}</p>
         <p>{{ t('“Side end only after this much silence” sets how long it must be quiet before VINYL reports “Side ended”. For quiet records (classical, soundtracks) better 3 or 5 minutes.') }}</p>
         <button class="ghost-button" type="button" data-setting="#auto_return">{{ t('Set up the tonearm') }}</button>
       </section>
       <section class="help-step" data-step="2" hidden>
-        <p class="help-kicker">{{ t('Step {n} of {total}', n=3, total=5) }}</p>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=3, total=6) }}</p>
         <h3>{{ t('Level and silence') }}</h3>
         <p>{{ t('VINYL needs a threshold below which it is quiet. <strong>Lift the tonearm</strong>, open the settings and click “Set to current noise + 6 dB”. Then VINYL tells songs, pauses and the side end apart cleanly.')|safe }}</p>
         <p class="muted">{{ t('If the recording is very quiet, a software gain helps, see the README.') }}</p>
         <button class="ghost-button" type="button" data-setting="#calibrate">{{ t('Calibrate the threshold') }}</button>
       </section>
       <section class="help-step" data-step="3" hidden>
-        <p class="help-kicker">{{ t('Step {n} of {total}', n=4, total=5) }}</p>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=4, total=6) }}</p>
         <h3>{{ t('Song recognition') }}</h3>
         <p>{{ t('For new records VINYL asks recognition services such as <strong>AudD</strong> or <strong>ACRCloud</strong>. Enter your API keys in the settings. Without a key everything else still works.')|safe }}</p>
         <p>{{ t('Many songs VINYL recognises for free: from the record’s <strong>track list</strong> (after the first song of a side) and from its <strong>memory</strong>.')|safe }}</p>
         <button class="ghost-button" type="button" data-setting="#providers">{{ t('Set up services') }}</button>
       </section>
       <section class="help-step" data-step="4" hidden>
-        <p class="help-kicker">{{ t('Step {n} of {total}', n=5, total=5) }}</p>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=5, total=6) }}</p>
         <h3>{{ t('Collection and memory') }}</h3>
         <p>{{ t('Every recognised record appears below in your <strong>collection</strong>. With “Edit” you can rename it, choose another cover, merge records or move and delete songs.')|safe }}</p>
         <p>{{ t('The <strong>brain</strong> at the top right shows which songs VINYL has learned. There you can also export the memory and import it on another VINYL. Open this window again at any time with the <strong>?</strong>.')|safe }}</p>
       </section>
+      <section class="help-step" data-step="5" hidden>
+        <p class="help-kicker">{{ t('Step {n} of {total}', n=6, total=6) }}</p>
+        <h3>{{ t('VINYL on your TV') }}</h3>
+        <p>{{ t('With <strong>VINYL Deck</strong> for Apple TV your turntable plays on the big screen: the 3D turntable, VU meters and every song with its cover. The app finds this VINYL by itself – no IP address needed.')|safe }}</p>
+        <a class="appstore" href="https://apps.apple.com/app/id6824310306" target="_blank" rel="noopener" data-appstore>
+          <img src="{{ url_for('static', filename='img/appstore-badge-' ~ ('de' if lang == 'de' else 'en') ~ '.svg') }}" width="135" height="45" alt="{{ t('Download on the App Store') }}">
+        </a>
+      </section>
       <div class="help-nav">
-        <div class="help-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="help-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="row">
           <button id="help-back" class="ghost-button" type="button">{{ t('Back') }}</button>
           <button id="help-next" class="primary-button" type="button">{{ t('Next') }}</button>
@@ -250,7 +258,27 @@
     <button id="update-reload" class="ghost-button" type="button">{{ t('Reload') }}</button>
   </div>
 
-  <footer class="footer">{{ t('VINYL · open-source dashboard for your turntable stream') }}</footer>
+  <!-- App Store badge: a QR code to scan with the phone, since the dashboard often runs on a computer -->
+  <dialog id="appstore-dialog" class="ask-dialog appstore-dialog" aria-labelledby="appstore-title">
+    <form method="dialog" class="ask-body">
+      <img class="appstore-icon" src="{{ url_for('static', filename='img/appletv-icon.png') }}" width="400" height="240" alt="">
+      <h2 id="appstore-title" class="ask-title">VINYL Deck</h2>
+      <p class="ask-text">{{ t('Scan with your iPhone or iPad to open VINYL Deck in the App Store.') }}</p>
+      <img class="appstore-qr" src="{{ url_for('static', filename='img/appstore-qr.svg') }}" width="200" height="200" alt="{{ t('QR code for VINYL Deck in the App Store') }}">
+      <p class="ask-text muted">{{ t('On the Apple TV: open the App Store and search for “VINYL Deck”.') }}</p>
+      <div class="ask-actions">
+        <button class="ghost-button" value="cancel" type="submit">{{ t('Close') }}</button>
+        <a class="primary-button" href="https://apps.apple.com/app/id6824310306" target="_blank" rel="noopener">{{ t('Open in the App Store') }}</a>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="footer">
+    {{ t('VINYL · open-source dashboard for your turntable stream') }}
+    <span class="footer-deck"><a class="appstore" href="https://apps.apple.com/app/id6824310306" target="_blank" rel="noopener" data-appstore>
+      <img src="{{ url_for('static', filename='img/appstore-badge-' ~ ('de' if lang == 'de' else 'en') ~ '.svg') }}" width="135" height="45" alt="{{ t('Download on the App Store') }}">
+    </a></span>
+  </footer>
 
   <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>

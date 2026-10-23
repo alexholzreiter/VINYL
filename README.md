@@ -14,6 +14,10 @@ how to film a spinning record.
 [![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-3%20and%20newer-c51a4a?style=flat-square&logo=raspberrypi&logoColor=white)](#install-on-the-raspberry-pi)
 [![No build step](https://img.shields.io/badge/build%20step-none-6a8f73?style=flat-square)](#development)
 
+<a href="https://apps.apple.com/app/id6824310306"><img src="docs/site/appstore-badge-en.svg" alt="Download VINYL Deck for Apple TV on the App Store" height="44"></a>
+
+[vinyl.klickwerk.digital](https://vinyl.klickwerk.digital) · [VINYL Deck for Apple TV](#on-the-tv-vinyl-deck)
+
 <img src="docs/images/dashboard.jpg" alt="VINYL dashboard: 3D turntable playing a record, now-playing card with cover art, analog VU meters and stream status" width="100%">
 
 </div>
@@ -75,6 +79,22 @@ misidentified records can be removed.
     <td width="32%"><img src="docs/images/mobile.jpg" alt="VINYL on a phone"></td>
   </tr>
 </table>
+
+## On the TV: VINYL Deck
+
+<img src="docs/site/appletv-en-1.jpg" alt="VINYL Deck on Apple TV: the 3D turntable with VU meters and the song that is playing" width="100%">
+
+**VINYL Deck** brings VINYL to the Apple TV. It finds your VINYL on the network by
+itself (Bonjour, no IP address), plays the music through the TV or AirPlay speakers
+and shows the 3D turntable with VU meters and every song as a music-video caption.
+"Wrong song?" works right from the remote, and a demo with a real song lets you try
+it without a turntable.
+
+- Apple TV with tvOS 26 or later – Apple TV 4K shows the full 3D turntable, Apple TV HD a simplified view
+- needs this VINYL server in the same network
+- one-time purchase, no subscription, no tracking – it supports this free, open-source project
+
+<a href="https://apps.apple.com/app/id6824310306"><img src="docs/site/appstore-badge-en.svg" alt="Download VINYL Deck on the App Store" height="44"></a>
 
 ## Languages
 

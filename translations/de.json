@@ -294,5 +294,13 @@
  "{n} songs played": "{n} gespielte Songs",
  "{percent} · the rest the next time it plays": "{percent} · den Rest beim nächsten Abspielen",
  "{title} by {artist}": "{title} von {artist}",
- "“Side end only after this much silence” sets how long it must be quiet before VINYL reports “Side ended”. For quiet records (classical, soundtracks) better 3 or 5 minutes.": "Unter „Seitenende erst nach so viel Stille“ legst du fest, wie lange es still sein muss, bevor VINYL „Seite zu Ende“ meldet. Bei ruhigen Platten (Klassik, Soundtracks) lieber 3 oder 5 Minuten."
+ "“Side end only after this much silence” sets how long it must be quiet before VINYL reports “Side ended”. For quiet records (classical, soundtracks) better 3 or 5 minutes.": "Unter „Seitenende erst nach so viel Stille“ legst du fest, wie lange es still sein muss, bevor VINYL „Seite zu Ende“ meldet. Bei ruhigen Platten (Klassik, Soundtracks) lieber 3 oder 5 Minuten.",
+ "VINYL on your TV": "VINYL auf dem Fernseher",
+ "With <strong>VINYL Deck</strong> for Apple TV your turntable plays on the big screen: the 3D turntable, VU meters and every song with its cover. The app finds this VINYL by itself – no IP address needed.": "Mit <strong>VINYL Deck</strong> für Apple TV läuft dein Plattenspieler auf dem großen Bildschirm: 3D-Plattenspieler, VU-Meter und jeder Song mit Cover. Die App findet dieses VINYL von selbst – ganz ohne IP-Adresse.",
+ "Download on the App Store": "Laden im App Store",
+ "Scan with your iPhone or iPad to open VINYL Deck in the App Store.": "Mit iPhone oder iPad scannen und VINYL Deck im App Store öffnen.",
+ "QR code for VINYL Deck in the App Store": "QR-Code für VINYL Deck im App Store",
+ "On the Apple TV: open the App Store and search for “VINYL Deck”.": "Auf dem Apple TV: App Store öffnen und nach „VINYL Deck“ suchen.",
+ "Open in the App Store": "Im App Store öffnen",
+ "VINYL Deck for Apple TV": "VINYL Deck für Apple TV"
 }

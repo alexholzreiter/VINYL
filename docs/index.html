@@ -92,6 +92,17 @@
    "screenshot": "https://vinyl.klickwerk.digital/site/appletv-en-1.jpg",
    "publisher": {
     "@id": "https://vinyl.klickwerk.digital/#publisher"
+   },
+   "installUrl": "https://apps.apple.com/app/id6824310306",
+   "sameAs": [
+    "https://apps.apple.com/app/id6824310306"
+   ],
+   "offers": {
+    "@type": "Offer",
+    "price": "9.99",
+    "priceCurrency": "EUR",
+    "availability": "https://schema.org/InStock",
+    "url": "https://apps.apple.com/app/id6824310306"
    }
   },
   {
@@ -352,7 +363,10 @@
             </ul>
             <div class="price">
               <strong>9,99 €</strong>
-              <span class="pill"><span lang="en">Coming soon to the App Store</span><span lang="de">Bald im App Store</span></span>
+              <a class="appstore" href="https://apps.apple.com/app/id6824310306" data-appstore>
+                <img lang="en" src="site/appstore-badge-en.svg" width="150" height="50" alt="Download on the App Store">
+                <img lang="de" src="site/appstore-badge-de.svg" width="150" height="50" alt="Laden im App Store">
+              </a>
             </div>
             <p class="muted"><span lang="en">One-time purchase, no subscription, no tracking. It supports the free, open-source VINYL.</span><span lang="de">Einmalkauf, kein Abo, kein Tracking. Damit unterstützt du das kostenlose, quelloffene VINYL.</span></p>
           </div>
@@ -512,11 +526,24 @@
         <p class="lead"><span lang="en">VINYL is free. Set it up this evening and listen along on every screen.</span><span lang="de">VINYL ist kostenlos. Heute Abend einrichten und auf jedem Bildschirm mithören.</span></p>
         <div class="actions">
           <a class="button primary" href="https://github.com/alexholzreiter/VINYL"><span lang="en">Get VINYL on GitHub</span><span lang="de">VINYL auf GitHub</span></a>
-          <a class="button ghost" href="#appletv"><span lang="en">VINYL Deck for Apple TV</span><span lang="de">VINYL Deck für Apple TV</span></a>
+          <a class="appstore big" href="https://apps.apple.com/app/id6824310306" data-appstore>
+              <img lang="en" src="site/appstore-badge-en.svg" width="150" height="50" alt="Download on the App Store">
+              <img lang="de" src="site/appstore-badge-de.svg" width="150" height="50" alt="Laden im App Store">
+            </a>
         </div>
       </div>
     </section>
   </main>
+
+  <dialog class="qr-dialog" id="appstore-dialog" aria-labelledby="appstore-title">
+    <form method="dialog"><button class="qr-close" aria-label="Close / Schließen">×</button></form>
+    <img class="qr-icon" src="site/appletv-icon.png" width="800" height="480" alt="">
+    <h3 id="appstore-title">VINYL Deck</h3>
+    <p class="muted"><span lang="en">Scan with your iPhone or iPad to open VINYL Deck in the App Store.</span><span lang="de">Mit iPhone oder iPad scannen und VINYL Deck im App Store öffnen.</span></p>
+    <img class="qr" src="site/appstore-qr.svg" width="220" height="220" alt="QR code: apps.apple.com/app/id6824310306">
+    <p class="muted small"><span lang="en">On the Apple TV: open the App Store and search for “VINYL Deck”.</span><span lang="de">Auf dem Apple TV: App Store öffnen und nach „VINYL Deck“ suchen.</span></p>
+    <a class="button primary" href="https://apps.apple.com/app/id6824310306"><span lang="en">Open in the App Store</span><span lang="de">Im App Store öffnen</span></a>
+  </dialog>
 
   <footer>
     <div class="wrap">

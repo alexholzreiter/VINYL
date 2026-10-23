@@ -383,6 +383,14 @@ $('#open-help').addEventListener('click', openHelp);
 helpDialog.addEventListener('close', () => {
   try { localStorage.setItem('vinyl-welcome', '1'); } catch { /* private mode */ }
 });
+// VINYL Deck badge: on a computer a QR code to scan with the iPhone; on a phone or tablet straight to the store
+const appStoreDialog = $('#appstore-dialog');
+appStoreDialog.addEventListener('click', e => { if (e.target === appStoreDialog) appStoreDialog.close(); });
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-appstore]') || matchMedia('(pointer: coarse)').matches) return;
+  e.preventDefault();
+  appStoreDialog.showModal();
+});
 // first visit on this device: a short tour of what to set up
 let welcomed = true;
 try { welcomed = Boolean(localStorage.getItem('vinyl-welcome')); } catch { /* private mode: don't nag */ }

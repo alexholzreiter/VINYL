@@ -51,6 +51,7 @@ def test_pages_render_in_both_languages(monkeypatch):
     assert '<html lang="de">' in german and 'Jetzt läuft' in german
     client.set_cookie('vinyl_lang', 'en')
     assert 'Now playing' in client.get('/', headers={'Accept-Language': 'de'}).get_data(as_text=True)
-    assert 'Step 1 of 5' in english and 'Schritt 1 von 5' in german
+    assert 'Step 1 of 6' in english and 'Schritt 1 von 6' in german
+    assert 'appstore-badge-en.svg' in english and 'appstore-badge-de.svg' in german
     client.delete_cookie('vinyl_lang')
     assert '<title>Einstellungen · VINYL</title>' in client.get('/settings', headers={'Accept-Language': 'de'}).get_data(as_text=True)
