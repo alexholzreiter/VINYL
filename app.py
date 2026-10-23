@@ -39,7 +39,7 @@ def asset_version() -> str:
     return format(stamp, 'x')
 
 
-VERSION = '0.9.0'
+VERSION = '1.0.0'
 ASSET_VERSION = asset_version()
 BUILT = datetime.fromtimestamp(int(ASSET_VERSION, 16) / 1e9).strftime('%d.%m.%Y, %H:%M') if ASSET_VERSION != '0' else ''
 store = SettingsStore(default_path())

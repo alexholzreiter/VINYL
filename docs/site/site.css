@@ -206,3 +206,18 @@ footer a { color: var(--muted); }
   background: rgba(255, 255, 255, .06); color: var(--muted); font: 300 24px/1 var(--sans); cursor: pointer;
 }
 .qr-close:hover { color: var(--text); background: rgba(255, 255, 255, .12); }
+
+/* ── one-line install ───────────────────────────────────────────────────── */
+.install { margin-top: 40px; padding: 30px 28px; border: 1px solid rgba(216, 178, 122, .35); border-radius: 18px;
+  background: linear-gradient(180deg, rgba(216, 178, 122, .08), rgba(216, 178, 122, .02)); }
+.install ol { margin: 12px 0 16px; padding-left: 22px; color: #cfcac2; }
+.install li { margin: 4px 0; }
+.install p { margin: 14px 0 0; font-size: 15px; }
+.command { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; border-radius: 12px;
+  background: #050506; border: 1px solid var(--line-strong); }
+.command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; color: var(--gold);
+  font: 15px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.copy { flex: none; border: 1px solid var(--line-strong); background: none; color: var(--text); border-radius: 99px;
+  padding: 7px 14px; font: 600 13px var(--sans); cursor: pointer; }
+.copy:hover { border-color: var(--gold-deep); }
+.copy.done { color: var(--ok); border-color: var(--ok); }

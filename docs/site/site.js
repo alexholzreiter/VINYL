@@ -38,3 +38,13 @@ document.addEventListener('click', e => {
 document.addEventListener('click', e => {
   if (e.target.matches?.('dialog.qr-dialog')) e.target.close();   // click on the backdrop
 });
+
+// Copy the install command.
+document.addEventListener('click', async e => {
+  const button = e.target.closest('[data-copy]');
+  if (!button) return;
+  const text = document.querySelector(button.dataset.copy)?.textContent.trim();
+  try { await navigator.clipboard.writeText(text); } catch { return; }
+  button.classList.add('done');
+  setTimeout(() => button.classList.remove('done'), 1600);
+});

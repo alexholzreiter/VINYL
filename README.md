@@ -121,9 +121,30 @@ service reports the song length, the next lookup waits for the end of the song.
 
 ## Install on the Raspberry Pi
 
-You need a turntable with a line/phono-preamp output, a USB audio interface,
-and a Pi running **DarkIce → Icecast2** (plenty of guides exist for that part;
-VINYL only needs the Icecast mountpoint).
+You need a turntable with a line output (or a phono preamp), a USB audio interface and a
+Raspberry Pi 3, 4 or 5 with Raspberry Pi OS in your home network. Plug in the USB audio
+interface, then run on the Pi:
+
+```bash
+curl -fsSL https://vinyl.klickwerk.digital/install.sh | bash
+```
+
+The installer shows what it will do and asks once. It installs DarkIce and Icecast from
+the Raspberry Pi OS package sources, sets them up for your USB audio input (Icecast with
+random passwords, reachable only on the Pi), installs the latest
+[VINYL release](https://github.com/alexholzreiter/VINYL/releases) in `~/vinyl` and starts
+everything as services. It takes about ten minutes. Then open `http://<pi-name>.local:8080`,
+click the gear and set an admin password.
+
+**Updating:** run the same command again. Settings, the record collection and the song
+memory stay; an existing DarkIce or Icecast setup is never touched. Options:
+`--version v1.0.0`, `--device plughw:CARD=CODEC,DEV=0`, `--dir ~/vinyl`, `--yes`
+(see [`docs/install.sh`](docs/install.sh)).
+
+<details>
+<summary>Manual installation</summary>
+
+Set up **DarkIce → Icecast2** yourself (VINYL only needs the Icecast mountpoint), then:
 
 ```bash
 sudo apt install ffmpeg libopenblas0 libchromaprint-tools   # listener, song memory (numpy), optional AcoustID
@@ -142,7 +163,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now vinyl
 ```
 
 Open `http://<pi-address>:8080`, click the gear and set an admin password.
-That's it.
+
+</details>
 
 ### Track recognition
 
@@ -179,13 +201,12 @@ have played before need none.
 
 ### Calibrating pauses and side ends
 
-Lift the tonearm, open the settings and press **"Auf aktuelles Rauschen + 6 dB
-setzen"**. The live meter shows your noise floor; everything below the
+Lift the tonearm, open the settings and press **"Set to current noise + 6 dB"**. The live meter shows your noise floor; everything below the
 threshold counts as silence.
 
 A side end needs at least **2 minutes of unbroken silence** (3 or 5 minutes
 selectable), so quiet passages never trigger it. If your turntable lifts the
-arm by itself at the end of a side, switch on **"Endabschaltung"**: a long
+arm by itself at the end of a side, switch on **"Auto-return"**: a long
 silence after at least four minutes of music then counts as the end of the
 side even without a run-out click.
 

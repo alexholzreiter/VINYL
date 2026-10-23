@@ -7,7 +7,7 @@ The website is available in English and German (`?lang=en`, `?lang=de`).
 ## Key facts
 
 - Hardware: a turntable with line output or a phono preamp, a class-compliant USB audio interface (e.g. PCM2902), a Raspberry Pi 3, 4 or 5 (or any Debian/Ubuntu machine) in the home network.
-- Software: VINYL, DarkIce and Icecast, all free. Setup takes about an hour.
+- Software: VINYL, DarkIce and Icecast, all free. One command installs everything in about ten minutes: `curl -fsSL https://vinyl.klickwerk.digital/install.sh | bash`
 - Screens: any modern browser (computer, phone, tablet); Apple TV with tvOS 26 for VINYL Deck. Apple TV 4K shows the 3D turntable, Apple TV HD a simplified view.
 - Song recognition (optional): AudD (300 free requests) or ACRCloud (free trial). VINYL follows the record's track list and learns every song locally, so records played before are recognised without any paid request.
 - Privacy: the record collection, the song memory and all settings stay on the Raspberry Pi. VINYL Deck collects no personal data.

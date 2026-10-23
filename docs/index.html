@@ -130,7 +130,7 @@
      "name": "How hard is the setup?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "If you have used a terminal before, about an hour: install DarkIce and Icecast, then VINYL with a few commands from the README. After that everything happens in the browser – including a short welcome tour."
+      "text": "About ten minutes: plug in the USB audio interface and paste one command into the Pi's terminal. It installs and sets up DarkIce, Icecast and VINYL. After that everything happens in the browser – including a short welcome tour."
      }
     },
     {
@@ -411,7 +411,7 @@
             <ul>
               <li><span lang="en">Raspberry Pi 3, 4 or 5 with Raspberry Pi OS (or any Debian/Ubuntu machine)</span><span lang="de">Raspberry Pi 3, 4 oder 5 mit Raspberry Pi OS (oder ein anderer Debian-/Ubuntu-Rechner)</span></li>
               <li><span lang="en">In your home network (Wi-Fi or cable)</span><span lang="de">Im Heimnetz (WLAN oder Kabel)</span></li>
-              <li><span lang="en">VINYL, DarkIce and Icecast – all free, the <a href="https://github.com/alexholzreiter/VINYL#install-on-the-raspberry-pi">guide</a> takes about an hour</span><span lang="de">VINYL, DarkIce und Icecast – alles kostenlos, die <a href="https://github.com/alexholzreiter/VINYL#install-on-the-raspberry-pi">Anleitung</a> dauert etwa eine Stunde</span></li>
+              <li><span lang="en">VINYL, DarkIce and Icecast – all free, <a href="#install">one command</a> installs everything in about ten minutes</span><span lang="de">VINYL, DarkIce und Icecast – alles kostenlos, <a href="#install">ein Befehl</a> installiert alles in etwa zehn Minuten</span></li>
             </ul>
           </div>
           <div class="need">
@@ -436,6 +436,19 @@
             </ul>
           </div>
         </div>
+
+        <div class="install" id="install">
+          <h3><span lang="en">Install in one line</span><span lang="de">Installieren mit einer Zeile</span></h3>
+          <ol>
+            <li><span lang="en">Plug the USB audio interface into the Raspberry Pi.</span><span lang="de">USB-Audio-Interface in den Raspberry Pi stecken.</span></li>
+            <li><span lang="en">Paste this into the Pi's terminal:</span><span lang="de">Das hier ins Terminal des Pi kopieren:</span></li>
+          </ol>
+          <div class="command">
+            <code id="install-command">curl -fsSL https://vinyl.klickwerk.digital/install.sh | bash</code>
+            <button type="button" class="copy" data-copy="#install-command"><span lang="en">Copy</span><span lang="de">Kopieren</span></button>
+          </div>
+          <p class="muted"><span lang="en">The installer shows what it will do and asks once. Then open <strong>http://&lt;pi-name&gt;.local:8080</strong>. Run the same line again to update. <a href="https://github.com/alexholzreiter/VINYL/blob/main/docs/install.sh">Read the script</a> · <a href="https://github.com/alexholzreiter/VINYL#install-on-the-raspberry-pi">manual installation</a></span><span lang="de">Der Installer zeigt, was er tun wird, und fragt einmal nach. Danach <strong>http://&lt;pi-name&gt;.local:8080</strong> öffnen. Zum Aktualisieren dieselbe Zeile noch einmal ausführen. <a href="https://github.com/alexholzreiter/VINYL/blob/main/docs/install.sh">Skript ansehen</a> · <a href="https://github.com/alexholzreiter/VINYL#install-on-the-raspberry-pi">Manuelle Installation</a></span></p>
+        </div>
       </div>
     </section>
 
@@ -456,7 +469,7 @@
           </details>
           <details>
             <summary><span lang="en">How hard is the setup?</span><span lang="de">Wie aufwendig ist die Einrichtung?</span></summary>
-            <div><p><span lang="en">If you have used a terminal before, about an hour: install DarkIce and Icecast, then VINYL with a few commands from the README. After that everything happens in the browser – including a short welcome tour.</span><span lang="de">Wenn du schon einmal ein Terminal benutzt hast, etwa eine Stunde: DarkIce und Icecast installieren, dann VINYL mit ein paar Befehlen aus der README. Danach passiert alles im Browser – inklusive einer kurzen Einführung.</span></p></div>
+            <div><p><span lang="en">About ten minutes: plug in the USB audio interface and paste one command into the Pi's terminal. It installs and sets up DarkIce, Icecast and VINYL. After that everything happens in the browser – including a short welcome tour.</span><span lang="de">Etwa zehn Minuten: USB-Audio-Interface einstecken und einen Befehl ins Terminal des Pi kopieren. Er installiert und richtet DarkIce, Icecast und VINYL ein. Danach passiert alles im Browser – inklusive einer kurzen Einführung.</span></p></div>
           </details>
           <details>
             <summary><span lang="en">What does it cost?</span><span lang="de">Was kostet das?</span></summary>
